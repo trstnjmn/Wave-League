@@ -96,15 +96,19 @@ func _draw_arcade(s: Vector2) -> void:
 		)
 	var radius: float = minf(s.x, s.y) * 0.16
 	var sun_center: Vector2 = Vector2(s.x * 0.78, s.y * 0.17)
-	draw_circle(sun_center, radius, WlPalette.SUN_YELLOW)
-	var stripe_y: float = sun_center.y + radius * 0.15
+	draw_circle(sun_center, radius, WlPalette.ORANGE)
+	draw_circle(sun_center, radius * 0.86, WlPalette.SUN_YELLOW)
+	var stripe_y: float = sun_center.y + radius * 0.25
 	while stripe_y < sun_center.y + radius:
 		var half_width: float = sqrt(maxf(radius * radius - pow(stripe_y - sun_center.y, 2.0), 0.0))
 		draw_rect(
 			Rect2(sun_center.x - half_width, stripe_y, half_width * 2.0, radius * 0.09),
 			WlPalette.HOT_PINK
 		)
-		stripe_y += radius * 0.18
+		stripe_y += radius * 0.22
+
+	_draw_palm(Vector2(s.x * 0.09, s.y), minf(s.x, s.y) * 0.0011)
+	_draw_palm(Vector2(s.x * 0.91, s.y), minf(s.x, s.y) * 0.0011)
 
 	if show_waves:
 		for row: int in range(3):
@@ -134,11 +138,27 @@ func _draw_arcade(s: Vector2) -> void:
 			)
 		index_x += 1
 
-	if motion_enabled and animate:
-		var y: float = 0.0
-		while y < s.y:
-			draw_line(Vector2(0.0, y), Vector2(s.x, y), Color(0.0, 0.0, 0.0, 0.12), 1.0, true)
-			y += 3.0
+	var y: float = 0.0
+	while y < s.y:
+		draw_line(Vector2(0.0, y), Vector2(s.x, y), Color(0.0, 0.0, 0.0, 0.12), 1.0, true)
+		y += 3.0
+
+
+## Kleine Palm-Silhouette am unteren Rand (prozedural, kein Bildasset).
+func _draw_palm(base: Vector2, scale: float) -> void:
+	var color: Color = Color(0.05, 0.16, 0.28, 0.8)
+	var trunk: PackedVector2Array = PackedVector2Array([
+		base, base + Vector2(6.0 * scale, -60.0 * scale),
+		base + Vector2(12.0 * scale, -110.0 * scale)
+	])
+	draw_polyline(trunk, color, maxf(2.0, 5.0 * scale), true)
+	var crown: Vector2 = trunk[2]
+	for angle: float in [-2.6, -1.9, -1.2, -0.5, 0.3, 1.0]:
+		var tip: Vector2 = crown + Vector2(cos(angle), sin(angle)) * 34.0 * scale
+		draw_polyline(
+			PackedVector2Array([crown, crown.lerp(tip, 0.55) + Vector2(0.0, 8.0 * scale), tip]),
+			color, maxf(1.5, 3.0 * scale), true
+		)
 
 
 func _draw_crosshairs(s: Vector2) -> void:

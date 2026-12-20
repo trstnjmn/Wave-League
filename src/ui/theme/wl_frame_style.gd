@@ -48,6 +48,26 @@ static func bevel_points(rect: Rect2, cut: float) -> PackedVector2Array:
 	return points
 
 
+## Abgerundetes Rechteck mit mehreren Segmenten pro Ecke (90er-Plastik-Look).
+static func rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:
+	var r: float = clampf(radius, 2.0, minf(rect.size.x, rect.size.y) * 0.5)
+	var points: PackedVector2Array = PackedVector2Array()
+	var corners: Array[Vector2] = [
+		Vector2(rect.position.x + rect.size.x - r, rect.position.y + r),
+		Vector2(rect.position.x + rect.size.x - r, rect.position.y + rect.size.y - r),
+		Vector2(rect.position.x + r, rect.position.y + rect.size.y - r),
+		Vector2(rect.position.x + r, rect.position.y + r)
+	]
+	var start_angles: Array[float] = [-PI * 0.5, 0.0, PI * 0.5, PI]
+	for index: int in range(corners.size()):
+		var center: Vector2 = corners[index]
+		var start: float = start_angles[index]
+		for step: int in range(7):
+			var angle: float = start + float(step) * (PI * 0.5) / 6.0
+			points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	return points
+
+
 static func closed(points: PackedVector2Array) -> PackedVector2Array:
 	var result: PackedVector2Array = points.duplicate()
 	if result.size() > 0:
@@ -112,10 +132,11 @@ func _draw_arcade(item: RID, rect: Rect2) -> void:
 	)
 	RenderingServer.canvas_item_add_rect(item, shadow, shadow_color)
 	var r: Rect2 = rect.grow(-1.0)
-	var points: PackedVector2Array = bevel_points(r, 14.0)
+	var points: PackedVector2Array = rounded_points(r, 14.0)
 	var vertex_colors: PackedColorArray = PackedColorArray()
 	for index: int in range(points.size()):
-		vertex_colors.append(fill_secondary if index == 0 or index == 1 or index == 7 else fill_color)
+		var top: bool = index < 7 or index >= points.size() - 7
+		vertex_colors.append(fill_secondary if top else fill_color)
 	RenderingServer.canvas_item_add_polygon(item, points, vertex_colors)
 	if glow:
 		RenderingServer.canvas_item_add_polyline(

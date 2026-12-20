@@ -97,8 +97,12 @@ func _apply_arcade() -> void:
 		style.glow = true
 		style.shadow_color = WlPalette.BLACK
 
-	_configure(_normal, _arcade_fill(false), WlPalette.PASTEL_CYAN, 3.0, 14.0, padding, true)
-	_normal.fill_secondary = WlPalette.PASTEL_CYAN
+	if selected:
+		_configure(_normal, Color(0.55, 0.09, 0.36), WlPalette.SUN_YELLOW, 3.0, 14.0, padding, true)
+		_normal.fill_secondary = WlPalette.HOT_PINK
+	else:
+		_configure(_normal, _arcade_fill(false), WlPalette.PASTEL_CYAN, 3.0, 14.0, padding, true)
+		_normal.fill_secondary = WlPalette.PASTEL_CYAN
 	_configure(_hover, Color(0.37, 0.73, 0.94), WlPalette.SUN_YELLOW, 3.0, 14.0, padding, true)
 	_hover.fill_secondary = WlPalette.WHITE
 	_configure(_pressed, WlPalette.ORANGE_DIM, WlPalette.ORANGE, 3.0, 14.0, padding, false)
