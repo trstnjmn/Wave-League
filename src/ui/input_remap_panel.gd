@@ -21,7 +21,7 @@ const AXIS_THRESHOLD: float = 0.55
 
 var _settings: MatchSettings
 var _tabs: TabContainer
-var _slot_option: OptionButton
+var _slot_select: WlRadioSelect
 var _name_edit: LineEdit
 var _warning: Label
 var _buttons: Dictionary = {}
@@ -71,12 +71,14 @@ func _build() -> void:
 	var slot_label: Label = _make_label("options.input.slot")
 	slot_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_row.add_child(slot_label)
-	_slot_option = OptionButton.new()
-	_slot_option.name = "ControllerSlot"
+	_slot_select = WlRadioSelect.new()
+	_slot_select.name = "ControllerSlot"
+	var slot_labels: Array[String] = []
 	for slot: int in range(MatchSettings.CONTROLLER_SLOT_COUNT):
-		_slot_option.add_item("P%d" % (slot + 1))
-	_slot_option.item_selected.connect(_on_slot_selected)
-	slot_row.add_child(_slot_option)
+		slot_labels.append("P%d" % (slot + 1))
+	_slot_select.set_options(slot_labels)
+	_slot_select.option_selected.connect(_on_slot_selected)
+	slot_row.add_child(_slot_select)
 
 	_name_edit = LineEdit.new()
 	_name_edit.name = "PlayerName"
@@ -129,16 +131,16 @@ func _on_slot_selected(index: int) -> void:
 
 
 func _on_name_submitted(new_text: String) -> void:
-	if _settings == null or _slot_option == null:
+	if _settings == null or _slot_select == null:
 		return
-	_settings.set_player_name(_slot_option.selected, new_text)
+	_settings.set_player_name(_slot_select.selected, new_text)
 	_refresh()
 
 
 func _on_name_focus_exit() -> void:
-	if _settings == null or _slot_option == null or _name_edit == null:
+	if _settings == null or _slot_select == null or _name_edit == null:
 		return
-	var selected: int = _slot_option.selected
+	var selected: int = _slot_select.selected
 	if _name_edit.text != _settings.get_player_name(selected):
 		_settings.set_player_name(selected, _name_edit.text)
 	_refresh()
@@ -206,8 +208,8 @@ func _cancel_capture() -> void:
 
 func _begin_capture(device: int, slot: int, action: String) -> void:
 	_capturing_device = device
-	_capturing_slot = _slot_option.selected if (
-		device == MatchSettings.DEVICE_JOY_BUTTON and _slot_option != null
+	_capturing_slot = _slot_select.selected if (
+		device == MatchSettings.DEVICE_JOY_BUTTON and _slot_select != null
 	) else slot
 	_capturing_action = action
 	_warning.visible = false
@@ -231,12 +233,12 @@ func refresh_localization() -> void:
 
 
 func _refresh() -> void:
-	if _settings != null and _slot_option != null:
+	if _settings != null and _slot_select != null:
 		for slot: int in range(MatchSettings.CONTROLLER_SLOT_COUNT):
-			_slot_option.set_item_text(
+			_slot_select.set_item_text(
 				slot, "P%d · %s" % [slot + 1, _settings.get_player_name(slot)]
 			)
-		var selected: int = _slot_option.selected
+		var selected: int = _slot_select.selected
 		if _name_edit != null and not _name_edit.has_focus():
 			_name_edit.text = _settings.get_player_name(selected)
 	for key: Variant in _buttons.keys():
@@ -246,8 +248,8 @@ func _refresh() -> void:
 		if action == _capturing_action and identity.x == _capturing_device:
 			button.text = WlI18n.t("options.key.capture")
 			continue
-		var slot: int = _slot_option.selected if (
-			identity.x == MatchSettings.DEVICE_JOY_BUTTON and _slot_option != null
+		var slot: int = _slot_select.selected if (
+			identity.x == MatchSettings.DEVICE_JOY_BUTTON and _slot_select != null
 		) else identity.y
 		var descriptor: Dictionary = _settings.get_binding_descriptor(
 			identity.x, slot, action

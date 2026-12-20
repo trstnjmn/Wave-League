@@ -21,7 +21,7 @@ var _settings: MatchSettings
 var _panel: WlPanel
 var _content: VBoxContainer
 var _mode_select: ModeSelect
-var _difficulty_picker: OptionButton
+var _difficulty_picker: WlRadioSelect
 var _difficulty_label: Label
 var _resume_button: Button
 var _options_button: Button
@@ -135,12 +135,14 @@ func _build_ui() -> void:
 	_difficulty_label.add_theme_color_override("font_color", WlPalette.TEXT)
 	_difficulty_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	difficulty_row.add_child(_difficulty_label)
-	_difficulty_picker = OptionButton.new()
+	_difficulty_picker = WlRadioSelect.new()
 	_difficulty_picker.name = "DifficultyPicker"
 	_difficulty_picker.custom_minimum_size = Vector2(180.0, 0.0)
+	var difficulty_labels: Array[String] = []
 	for key: String in DIFFICULTY_KEYS:
-		_difficulty_picker.add_item(WlI18n.t(key))
-	_difficulty_picker.item_selected.connect(_on_difficulty_selected)
+		difficulty_labels.append(WlI18n.t(key))
+	_difficulty_picker.set_options(difficulty_labels)
+	_difficulty_picker.option_selected.connect(_on_difficulty_selected)
 	difficulty_row.add_child(_difficulty_picker)
 	_content.add_child(difficulty_row)
 
@@ -168,8 +170,10 @@ func refresh_localization() -> void:
 	if _difficulty_label != null:
 		_difficulty_label.text = WlI18n.t("menu.difficulty")
 	if _difficulty_picker != null:
-		for index: int in range(DIFFICULTY_KEYS.size()):
-			_difficulty_picker.set_item_text(index, WlI18n.t(DIFFICULTY_KEYS[index]))
+		var difficulty_labels: Array[String] = []
+		for key: String in DIFFICULTY_KEYS:
+			difficulty_labels.append(WlI18n.t(key))
+		_difficulty_picker.set_labels(difficulty_labels)
 
 
 func _make_button(text: String, button_name: StringName) -> Button:

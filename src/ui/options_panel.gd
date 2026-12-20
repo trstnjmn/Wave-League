@@ -10,13 +10,13 @@ extends WlPanel
 const PANEL_WIDTH: float = 430.0
 
 var _settings: MatchSettings
-var _time_option: OptionButton
-var _weather_option: OptionButton
-var _duration: OptionButton
-var _goal_limit: OptionButton
-var _mercy: OptionButton
-var _language: OptionButton
-var _quality: OptionButton
+var _time_option: WlRadioSelect
+var _weather_option: WlRadioSelect
+var _duration: WlRadioSelect
+var _goal_limit: WlRadioSelect
+var _mercy: WlRadioSelect
+var _language: WlRadioSelect
+var _quality: WlRadioSelect
 var _fov_slider: HSlider
 var _camera_smooth_slider: HSlider
 var _look_sensitivity_slider: HSlider
@@ -178,7 +178,7 @@ func refresh_localization() -> void:
 		_remap_panel.refresh_localization()
 
 
-## OptionButton-Eintraege und Gimmick-Labels neu uebersetzen.
+## Options-Labels (Radio-Stacks) und Gimmick-Labels neu uebersetzen.
 func _refresh_option_items() -> void:
 	_set_items(_duration, DURATION_KEYS)
 	_set_items(_goal_limit, GOAL_LIMIT_KEYS)
@@ -187,9 +187,15 @@ func _refresh_option_items() -> void:
 	_set_items(_language, LANGUAGE_KEYS)
 
 
-func _set_items(button: OptionButton, keys: Array[String]) -> void:
-	for index: int in range(mini(button.item_count, keys.size())):
-		button.set_item_text(index, WlI18n.t(keys[index]))
+func _set_items(radio: WlRadioSelect, keys: Array[String]) -> void:
+	radio.set_labels(_localized_labels(keys))
+
+
+func _localized_labels(keys: Array[String]) -> Array[String]:
+	var labels: Array[String] = []
+	for key: String in keys:
+		labels.append(WlI18n.t(key))
+	return labels
 
 
 func _ready() -> void:
@@ -222,48 +228,43 @@ func _ready() -> void:
 		_tabs.add_child(group)
 		_groups.append(group)
 
-	_duration = OptionButton.new()
+	_duration = WlRadioSelect.new()
 	_duration.name = "DurationOption"
 	_duration.custom_minimum_size = Vector2(180.0, 0.0)
-	for key: String in DURATION_KEYS:
-		_duration.add_item(WlI18n.t(key))
-	_duration.item_selected.connect(_on_duration_selected)
+	_duration.set_options(_localized_labels(DURATION_KEYS))
+	_duration.option_selected.connect(_on_duration_selected)
 	_add_to_tab(1, _make_row("options.duration", _duration, WlIcons.Icon.CLOCK))
 
-	_goal_limit = OptionButton.new()
+	_goal_limit = WlRadioSelect.new()
 	_goal_limit.name = "GoalLimitOption"
 	_goal_limit.custom_minimum_size = Vector2(180.0, 0.0)
-	for key: String in GOAL_LIMIT_KEYS:
-		_goal_limit.add_item(WlI18n.t(key))
-	_goal_limit.item_selected.connect(_on_goal_limit_selected)
+	_goal_limit.set_options(_localized_labels(GOAL_LIMIT_KEYS))
+	_goal_limit.option_selected.connect(_on_goal_limit_selected)
 	_add_to_tab(1, _make_row("options.goal_limit", _goal_limit, WlIcons.Icon.GOAL))
 
-	_mercy = OptionButton.new()
+	_mercy = WlRadioSelect.new()
 	_mercy.name = "MercyOption"
 	_mercy.custom_minimum_size = Vector2(180.0, 0.0)
-	for key: String in MERCY_KEYS:
-		_mercy.add_item(WlI18n.t(key))
-	_mercy.item_selected.connect(_on_mercy_selected)
+	_mercy.set_options(_localized_labels(MERCY_KEYS))
+	_mercy.option_selected.connect(_on_mercy_selected)
 	_add_to_tab(1, _make_row("options.mercy", _mercy, WlIcons.Icon.GOAL))
 
-	_language = OptionButton.new()
+	_language = WlRadioSelect.new()
 	_language.name = "LanguageOption"
 	_language.custom_minimum_size = Vector2(180.0, 0.0)
-	for key: String in LANGUAGE_KEYS:
-		_language.add_item(WlI18n.t(key))
-	_language.item_selected.connect(_on_language_selected)
+	_language.set_options(_localized_labels(LANGUAGE_KEYS))
+	_language.option_selected.connect(_on_language_selected)
 	_add_to_tab(4, _make_row("options.language", _language, WlIcons.Icon.SOUND))
 
 	var graphics_label: Label = _make_label("", 13)
 	_track_label(graphics_label, "options.graphics_camera")
 	_add_to_tab(2, graphics_label)
 
-	_quality = OptionButton.new()
+	_quality = WlRadioSelect.new()
 	_quality.name = "GraphicsQuality"
 	_quality.custom_minimum_size = Vector2(180.0, 0.0)
-	for key: String in QUALITY_KEYS:
-		_quality.add_item(WlI18n.t(key))
-	_quality.item_selected.connect(_on_quality_selected)
+	_quality.set_options(_localized_labels(QUALITY_KEYS))
+	_quality.option_selected.connect(_on_quality_selected)
 	_add_to_tab(2, _make_row("options.quality", _quality, WlIcons.Icon.GEAR))
 
 	_fov_slider = _make_slider(70.0, 130.0, 1.0)
@@ -286,20 +287,18 @@ func _ready() -> void:
 	_remap_panel.name = "InputRemap"
 	_add_to_tab(3, _remap_panel)
 
-	_time_option = OptionButton.new()
+	_time_option = WlRadioSelect.new()
 	_time_option.name = "TimeOfDayOption"
 	_time_option.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in EnvironmentManager.TIME_LABELS:
-		_time_option.add_item(label)
-	_time_option.item_selected.connect(_on_time_selected)
+	_time_option.set_options(EnvironmentManager.TIME_LABELS)
+	_time_option.option_selected.connect(_on_time_selected)
 	_add_to_tab(1, _make_row("options.time", _time_option, WlIcons.Icon.SUN))
 
-	_weather_option = OptionButton.new()
+	_weather_option = WlRadioSelect.new()
 	_weather_option.name = "WeatherOption"
 	_weather_option.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in EnvironmentManager.WEATHER_LABELS:
-		_weather_option.add_item(label)
-	_weather_option.item_selected.connect(_on_weather_selected)
+	_weather_option.set_options(EnvironmentManager.WEATHER_LABELS)
+	_weather_option.option_selected.connect(_on_weather_selected)
 	_add_to_tab(1, _make_row("options.weather", _weather_option, WlIcons.Icon.RAIN))
 
 	_ball_cam = CheckButton.new()

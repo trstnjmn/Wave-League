@@ -9,7 +9,7 @@ signal back_requested
 const SLOT_COUNT: int = 4
 
 var _settings: MatchSettings
-var _count_picker: OptionButton
+var _count_picker: WlRadioSelect
 var _split_check: CheckButton
 var _slot_checks: Array[CheckButton] = []
 var _warning: Label
@@ -105,11 +105,13 @@ func _build() -> void:
 	title.add_theme_color_override("font_color", WlPalette.TEXT)
 	column.add_child(title)
 
-	_count_picker = OptionButton.new()
+	_count_picker = WlRadioSelect.new()
 	_count_picker.name = "PlayerCount"
+	var count_labels: Array[String] = []
 	for count: int in [2, 3, 4]:
-		_count_picker.add_item(WlI18n.t("options.local_players_option") % count)
-	_count_picker.item_selected.connect(_on_count_selected)
+		count_labels.append(WlI18n.t("options.local_players_option") % count)
+	_count_picker.set_options(count_labels)
+	_count_picker.option_selected.connect(_on_count_selected)
 	column.add_child(_make_row(WlI18n.t("multiplayer.players"), _count_picker))
 
 	_split_check = CheckButton.new()

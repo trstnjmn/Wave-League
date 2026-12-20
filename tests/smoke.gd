@@ -28,6 +28,7 @@ func _init() -> void:
 	await _test_bot_difficulty()
 	await _test_options_tabs()
 	await _test_main_menu_start_flow()
+	await _test_radio_select()
 	await _test_match_rules_and_stats()
 	await _test_countdown()
 	_test_ui()
@@ -212,15 +213,18 @@ func _test_input_profiles() -> void:
 	panel.setup(settings)
 	var tabs: TabContainer = panel.get("_tabs") as TabContainer
 	var name_edit: LineEdit = panel.get("_name_edit") as LineEdit
-	var slot_option: OptionButton = panel.get("_slot_option") as OptionButton
+	var slot_select: WlRadioSelect = panel.get("_slot_select") as WlRadioSelect
 	var buttons: Dictionary = panel.get("_buttons") as Dictionary
 	_check(
 		tabs != null and tabs.get_tab_count() == 2 and name_edit != null
-		and slot_option != null and buttons.size() == 28,
+		and slot_select != null and buttons.size() == 28,
 		"input profiles: remap panel has two device sections"
 	)
 	panel.call("_on_name_submitted", "Lena")
-	_check(slot_option.get_item_text(0) == "P1 · Lena", "input profiles: slot name shown in selector")
+	_check(
+		slot_select.get_item_text(0) == "P1 · Lena",
+		"input profiles: slot name shown in selector"
+	)
 	panel.call("_begin_capture", MatchSettings.DEVICE_KEY, 0, "boost")
 	var key_event: InputEventKey = InputEventKey.new()
 	key_event.physical_keycode = 65
@@ -240,7 +244,7 @@ func _test_input_profiles() -> void:
 		and int(mouse_binding.get("code", 0)) == MOUSE_BUTTON_RIGHT,
 		"input profiles: mouse capture stores a mouse binding"
 	)
-	slot_option.select(2)
+	slot_select.select(2)
 	panel.call("_begin_capture", MatchSettings.DEVICE_JOY_BUTTON, 0, "jump")
 	var pad_event: InputEventJoypadButton = InputEventJoypadButton.new()
 	pad_event.button_index = JOY_BUTTON_X
@@ -312,8 +316,8 @@ func _test_bot_difficulty() -> void:
 	root.add_child(menu)
 	await process_frame
 	menu.setup(settings)
-	var picker: OptionButton = menu.get("_difficulty_picker") as OptionButton
-	_check(picker != null and picker.item_count == 3, "bot tiers: setup exposes three levels")
+	var picker: WlRadioSelect = menu.get("_difficulty_picker") as WlRadioSelect
+	_check(picker != null and picker.get_option_count() == 3, "bot tiers: setup exposes three levels")
 	if picker != null:
 		menu.call("_on_mode_selected", MatchManager.Mode.ONE_V_ONE)
 		_check(picker.selected == 2, "bot tiers: mode switch loads its tier")
@@ -496,6 +500,84 @@ func _test_main_menu_start_flow() -> void:
 	_check(ghost == null or not menu.is_ancestor_of(ghost), "main menu: no ghost focus")
 	menu.queue_free()
 	await process_frame
+
+
+## Radio-Select-Component: exklusive Auswahl, Fokus-Relais, Accept und
+## Relabeling (Ersatz fuer die frueheren OptionButton-Dropdowns).
+func _test_radio_select() -> void:
+	var radio: WlRadioSelect = WlRadioSelect.new()
+	root.add_child(radio)
+	radio.set_options(["A", "B", "C"], 1)
+	await process_frame
+	var buttons: Array[Node] = radio.find_children("*", "WlButton", true, false)
+	var selected_count: int = 0
+	for button: Node in buttons:
+		if (button as WlButton).selected:
+			selected_count += 1
+	_check(
+		radio.get_option_count() == 3 and buttons.size() == 3 and selected_count == 1,
+		"radio: three options render with exactly one selected"
+	)
+	_check(
+		buttons.size() == 3 and (buttons[1] as WlButton).accent == WlPalette.CYAN,
+		"radio: selected option uses the cyan Blueprint accent"
+	)
+	var picked: Array[int] = []
+	radio.option_selected.connect(func(index: int) -> void: picked.append(index))
+	(buttons[2] as WlButton).pressed.emit()
+	var still_one: int = 0
+	for button: Node in buttons:
+		if (button as WlButton).selected:
+			still_one += 1
+	_check(
+		radio.selected == 2 and picked.size() == 1 and picked[0] == 2 and still_one == 1,
+		"radio: press moves the selection exclusively and emits once"
+	)
+	radio.select(0)
+	_check(radio.selected == 0 and picked.size() == 1, "radio: programmatic select stays silent")
+	radio.set_labels(["X", "Y", "Z"])
+	_check(radio.selected == 0 and radio.get_item_text(0) == "X", "radio: relabel keeps selection")
+	# Fokus-Relais: grab_focus() auf den Container springt zur aktiven Option.
+	radio.grab_focus()
+	await process_frame
+	_check(
+		root.gui_get_focus_owner() == buttons[0],
+		"radio: focus relay lands on the selected option"
+	)
+	# D-pad nach unten wandert den Stack entlang (Gamepad-Navigation).
+	var dpad_down: InputEventJoypadButton = InputEventJoypadButton.new()
+	dpad_down.device = 0
+	dpad_down.button_index = JOY_BUTTON_DPAD_DOWN
+	dpad_down.pressed = true
+	_push_tap(dpad_down)
+	await process_frame
+	_check(
+		root.gui_get_focus_owner() == buttons[1],
+		"radio: dpad moves focus to the next option"
+	)
+	# ui_accept bestaetigt die fokussierte Option (Tastatur; der A-Button ist
+	# im Spiel via game_root auf ui_accept gemappt — WlButton hoert auf die
+	# gleiche Aktion und bringt die UI-Audio-Hooks automatisch mit).
+	var accept: InputEventKey = InputEventKey.new()
+	accept.keycode = KEY_ENTER
+	accept.pressed = true
+	_push_tap(accept)
+	await process_frame
+	_check(
+		radio.selected == 1,
+		"radio: ui_accept confirms the focused option"
+	)
+	radio.queue_free()
+	await process_frame
+
+
+## Tappt ein Steuerorgan headless: press + release (einzelne Press-Events
+## verwirft der Headless-Viewport, vgl. Debug-Recherche 2026-12).
+func _push_tap(event: InputEvent) -> void:
+	root.push_input(event)
+	var release: InputEvent = event.duplicate()
+	release.pressed = false
+	root.push_input(release)
 
 
 func _test_match_rules_and_stats() -> void:
