@@ -316,6 +316,26 @@ func _apply_gameplay_options() -> void:
 				pad.call("set_enabled", not _settings.infinite_boost)
 	if _update_checker != null:
 		_update_checker.auto_check_enabled = _settings.auto_updates
+	_apply_bot_difficulty()
+
+
+## KI-Stufe des gewaehlten Modus auf alle Bots anwenden; schwere 2v2-Bots
+## uebernehmen feste Angriff-/Verteidigungsrollen.
+func _apply_bot_difficulty() -> void:
+	if _settings == null:
+		return
+	var tier: int = _settings.get_difficulty(_settings.mode)
+	var bots: Array[Node] = [_bot, _bot_a]
+	for bot: Node in _extra_bots:
+		bots.append(bot)
+	for bot: Node in bots:
+		if not is_instance_valid(bot):
+			continue
+		bot.call("set_difficulty", tier)
+		var hint: int = -1
+		if tier == 2 and _settings.mode == MatchManager.Mode.TWO_V_TWO:
+			hint = 0 if bot == _bot_a else 1
+		bot.call("set_team_role_hint", hint)
 
 
 func _on_settings_changed() -> void:
@@ -931,6 +951,7 @@ func _apply_mode(mode: int) -> void:
 	_arena.call("set_participants", _ball, teams["a"], teams["b"])
 	_match_manager.call("set_teams", teams["a"], teams["b"])
 	_match_manager.call("set_mode", mode)
+	_apply_bot_difficulty()
 
 	var focus_ski: RigidBody3D = _opponent_ski if bot_vs_bot else _jet_ski
 	_camera.call("set_targets", focus_ski, _ball)

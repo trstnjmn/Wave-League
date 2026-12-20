@@ -13,11 +13,16 @@ signal multiplayer_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
 const PANEL_WIDTH: float = 680.0
+const DIFFICULTY_KEYS: Array[String] = [
+	"options.difficulty.easy", "options.difficulty.medium", "options.difficulty.hard"
+]
 
 var _settings: MatchSettings
 var _panel: WlPanel
 var _content: VBoxContainer
 var _mode_select: ModeSelect
+var _difficulty_picker: OptionButton
+var _difficulty_label: Label
 var _resume_button: Button
 var _options_button: Button
 var _quit_button: Button
@@ -34,6 +39,8 @@ func setup(settings: MatchSettings) -> void:
 	if not is_node_ready():
 		await ready
 	_mode_select.select(clampi(settings.mode, 0, ModeSelect.LABEL_KEYS.size() - 1))
+	if _difficulty_picker != null:
+		_difficulty_picker.select(clampi(settings.get_difficulty(settings.mode), 0, 2))
 
 
 func _process(_delta: float) -> void:
@@ -118,6 +125,25 @@ func _build_ui() -> void:
 	_mode_select.mode_selected.connect(_on_mode_selected)
 	_content.add_child(_mode_select)
 
+	var difficulty_row: HBoxContainer = HBoxContainer.new()
+	difficulty_row.name = "DifficultyRow"
+	difficulty_row.add_theme_constant_override("separation", 10)
+	_difficulty_label = Label.new()
+	_difficulty_label.text = WlI18n.t("menu.difficulty")
+	_difficulty_label.add_theme_font_override("font", WlType.font_mono())
+	_difficulty_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	_difficulty_label.add_theme_color_override("font_color", WlPalette.TEXT)
+	_difficulty_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	difficulty_row.add_child(_difficulty_label)
+	_difficulty_picker = OptionButton.new()
+	_difficulty_picker.name = "DifficultyPicker"
+	_difficulty_picker.custom_minimum_size = Vector2(180.0, 0.0)
+	for key: String in DIFFICULTY_KEYS:
+		_difficulty_picker.add_item(WlI18n.t(key))
+	_difficulty_picker.item_selected.connect(_on_difficulty_selected)
+	difficulty_row.add_child(_difficulty_picker)
+	_content.add_child(difficulty_row)
+
 	_resume_button = _make_button(WlI18n.t("menu.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_content.add_child(_resume_button)
@@ -139,6 +165,11 @@ func refresh_localization() -> void:
 	_options_button.text = WlI18n.t("menu.options")
 	_quit_button.text = WlI18n.t("menu.quit")
 	_mode_select.refresh_localization()
+	if _difficulty_label != null:
+		_difficulty_label.text = WlI18n.t("menu.difficulty")
+	if _difficulty_picker != null:
+		for index: int in range(DIFFICULTY_KEYS.size()):
+			_difficulty_picker.set_item_text(index, WlI18n.t(DIFFICULTY_KEYS[index]))
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
@@ -168,10 +199,17 @@ func _on_mode_selected(index: int) -> void:
 		return
 	if _settings != null:
 		_settings.set_mode(index)
+		if _difficulty_picker != null:
+			_difficulty_picker.select(clampi(_settings.get_difficulty(index), 0, 2))
 	var audio: AudioManager = AudioManager.instance
 	if audio != null:
 		audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
 	start_requested.emit()
+
+
+func _on_difficulty_selected(index: int) -> void:
+	if _settings != null:
+		_settings.set_difficulty(_settings.mode, index)
 
 
 func _on_resume_pressed() -> void:

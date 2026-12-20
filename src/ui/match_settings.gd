@@ -31,6 +31,8 @@ var controller_bindings: Array[Dictionary] = [{}, {}, {}, {}]
 var player_names: Array[String] = [
 	"Spieler 1", "Spieler 2", "Spieler 3", "Spieler 4"
 ]
+## KI-Stufe (0 = leicht, 1 = mittel, 2 = schwer) pro Modus.
+var difficulty_by_mode: Array[int] = [0, 0, 0, 0, 0, 0]
 @export_range(0, 1, 1) var language: int = WlI18n.Language.DE
 
 ## Duration 0 means an unlimited match (training). Mode values mirror
@@ -238,6 +240,20 @@ func set_language(value: int) -> void:
 
 
 ## Rueckwaertskompatibel: Tastatur-Keycode einer Aktion.
+func get_difficulty(mode: int) -> int:
+	var index: int = clampi(mode, 0, difficulty_by_mode.size() - 1)
+	return difficulty_by_mode[index]
+
+
+func set_difficulty(mode: int, value: int) -> void:
+	var index: int = clampi(mode, 0, difficulty_by_mode.size() - 1)
+	var tier: int = clampi(value, 0, 2)
+	if difficulty_by_mode[index] == tier:
+		return
+	difficulty_by_mode[index] = tier
+	settings_changed.emit()
+
+
 func get_binding(action: String) -> int:
 	var descriptor: Dictionary = get_binding_descriptor(DEVICE_KEY, 0, action)
 	if descriptor.is_empty():
@@ -589,6 +605,12 @@ func to_store_values() -> Dictionary:
 		"profile/name_1": player_names[1],
 		"profile/name_2": player_names[2],
 		"profile/name_3": player_names[3],
+		"match/difficulty_0": difficulty_by_mode[0],
+		"match/difficulty_1": difficulty_by_mode[1],
+		"match/difficulty_2": difficulty_by_mode[2],
+		"match/difficulty_3": difficulty_by_mode[3],
+		"match/difficulty_4": difficulty_by_mode[4],
+		"match/difficulty_5": difficulty_by_mode[5],
 		"graphics/quality": graphics_quality,
 		"camera/fov": camera_fov,
 		"camera/stiffness": camera_stiffness,
@@ -659,6 +681,11 @@ func load_from_user() -> void:
 		var raw_name: Variant = values.get("profile/name_%d" % slot, "")
 		if raw_name is String and not String(raw_name).strip_edges().is_empty():
 			player_names[slot] = String(raw_name).strip_edges().substr(0, 24)
+	for mode: int in range(difficulty_by_mode.size()):
+		difficulty_by_mode[mode] = _clamped_int(
+			values.get("match/difficulty_%d" % mode, difficulty_by_mode[mode]),
+			difficulty_by_mode[mode], 0, 2
+		)
 	apply_input()
 	graphics_quality = _clamped_int(values.get("graphics/quality", graphics_quality), graphics_quality, 0, 2)
 	camera_fov = _clamped_float(values.get("camera/fov", camera_fov), camera_fov, 70.0, 130.0)

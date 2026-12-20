@@ -9,6 +9,10 @@ static var language: int = Language.DE
 const TEXTS: Dictionary = {
 	"menu.subtitle": ["Rocket League trifft Wave Race", "Rocket League meets Wave Race"],
 	"menu.start": ["Match starten", "Start match"],
+	"menu.difficulty": ["KI-Schwierigkeit", "AI difficulty"],
+	"options.difficulty.easy": ["Leicht", "Easy"],
+	"options.difficulty.medium": ["Mittel", "Medium"],
+	"options.difficulty.hard": ["Schwer", "Hard"],
 	"menu.resume": ["Fortsetzen", "Resume"],
 	"menu.options": ["Optionen", "Options"],
 	"menu.options_close": ["Optionen schließen", "Close options"],

@@ -19,6 +19,11 @@ Bots MUST support easy, medium and hard tiers, with easy preserving the current 
 - **WHEN** any tier is used
 - **THEN** bots obey the same hull physics, boost tank and arena rules as human players
 
+#### Scenario: Hard 2v2 role coordination
+- **GIVEN** a 2v2 match with the hard tier
+- **WHEN** two bots play for the same team
+- **THEN** one takes the attacking role and the other holds a defending role
+
 #### Scenario: Tier applies to all bots
 - **GIVEN** a difficulty tier is selected
 - **WHEN** a match with several bots starts
