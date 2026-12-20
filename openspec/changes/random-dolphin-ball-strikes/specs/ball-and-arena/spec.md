@@ -7,7 +7,7 @@ A dolphin strike MUST apply an impulse to the ball through the existing ball phy
 
 #### Scenario: Ball is knocked away
 - **WHEN** the dolphin strikes the ball
-- **THEN** the ball's velocity changes by an impulse from the contact direction
+- **THEN** the ball's velocity changes by an impulse in a random horizontal direction across the pitch, with a small upward component
 
 #### Scenario: No teleport or score shortcut
 - **WHEN** a dolphin strike occurs

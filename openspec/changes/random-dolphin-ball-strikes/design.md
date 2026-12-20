@@ -31,7 +31,11 @@ See `proposal.md` for motivation. `DolphinOpponent` uses the authored dolphin mo
 3. Wire toggle, reset and menu stop; extend smoke checks.
 4. Run `openspec validate` and both suites.
 
+## Resolved Decisions
+
+- Events appear **every 60–90 seconds** with a randomized interval, not once per match.
+- Strikes go **randomly across the pitch** (random horizontal angle plus lift), not toward a goal or player.
+
 ## Open Questions
 
-- Should the strike direction be random, away from a goal, or toward the nearest player?
-- How often should the event appear (e.g. once per match vs. every N seconds)?
+None that affect these specs.

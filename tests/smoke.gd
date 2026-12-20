@@ -48,6 +48,7 @@ func _init() -> void:
 	await _test_watercraft_select()
 	await _test_watercraft_split_select()
 	await _test_wave_ship_model()
+	await _test_dolphin_event()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -1692,6 +1693,56 @@ func _test_wave_ship_model() -> void:
 			"wave ship: wave attitude stays within tilt clamp"
 		)
 	ship.queue_free()
+	await process_frame
+
+
+## Delfin-Gegner als zufälliger Event mit 2–3 Ball-Schlägen.
+func _test_dolphin_event() -> void:
+	var ball: GameBall = GameBall.new()
+	root.add_child(ball)
+	var dolphin: DolphinOpponent = DolphinOpponent.new()
+	root.add_child(dolphin)
+	await process_frame
+	dolphin.call("configure", null, null, ball)
+	dolphin.call("trigger")
+	_check(
+		bool(dolphin.visible) and int(dolphin.get("_event_state")) == DolphinOpponent.EventState.SURFACED,
+		"dolphin event: surfaces when triggered"
+	)
+	var target_hits: int = int(dolphin.get("_target_hits"))
+	_check(target_hits >= 2 and target_hits <= 3, "dolphin event: 2 to 3 strikes planned")
+	var hit_count: int = 0
+	for frame: int in range(500):
+		ball.global_position = dolphin.global_position + Vector3(0.0, 0.2, 0.0)
+		dolphin.call("tick", 1.0 / 60.0)
+		dolphin.call("set_simulation_time", float(frame) / 60.0)
+		hit_count = int(dolphin.get("_hit_count"))
+		if int(dolphin.get("_event_state")) == DolphinOpponent.EventState.DIVING:
+			break
+		await process_frame
+	_check(hit_count >= 2, "dolphin event: strikes the ball two or more times")
+	_check(
+		int(dolphin.get("_event_state")) == DolphinOpponent.EventState.DIVING,
+		"dolphin event: dives after its strikes"
+	)
+	for frame: int in range(120):
+		dolphin.call("tick", 1.0 / 60.0)
+		await process_frame
+	_check(
+		not bool(dolphin.visible)
+		and int(dolphin.get("_event_state")) == DolphinOpponent.EventState.IDLE,
+		"dolphin event: disappears and waits for the next interval"
+	)
+	var next_event: float = float(dolphin.get("_next_event_sec"))
+	_check(
+		next_event >= float(dolphin.get("event_interval_min_sec"))
+		and next_event <= float(dolphin.get("event_interval_max_sec")),
+		"dolphin event: next interval is 60-90 seconds"
+	)
+	dolphin.call("deactivate")
+	_check(not bool(dolphin.visible), "dolphin event: toggle off hides it")
+	ball.free()
+	dolphin.queue_free()
 	await process_frame
 
 

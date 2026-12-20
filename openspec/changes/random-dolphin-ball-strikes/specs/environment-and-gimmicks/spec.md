@@ -11,7 +11,7 @@ Dolphins MUST follow the wave attitude and animate their flukes with a two-bone 
 
 #### Scenario: Random appearance
 - **GIVEN** the dolphin opponent gimmick is enabled and a match is running
-- **WHEN** the event timer elapses at a randomized interval
+- **WHEN** the event timer elapses after a randomized 60–90 second interval
 - **THEN** the dolphin surfaces somewhere on the pitch like the whale or passing ship
 
 #### Scenario: Two to three strikes
