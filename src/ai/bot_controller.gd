@@ -97,6 +97,30 @@ var _loop_active: bool = false
 var _loop_side: float = 1.0
 var _role: int = Role.ATTACK
 var _pad_target: Node3D
+var difficulty: int = 0
+var team_role_hint: int = -1
+
+const EASY_PARAMS: Dictionary = {
+	"prediction_max_horizon": 1.2, "prediction_speed": 18.0,
+	"boost_alignment": 0.85, "boost_min_percent_to_fire": 2.0,
+	"defense_trigger_distance": 34.0, "stuck_trigger_sec": 1.0,
+	"steer_gain": 1.6, "shot_commit_distance": 14.0,
+	"hit_lateral_threshold": 1.5,
+}
+const MEDIUM_PARAMS: Dictionary = {
+	"prediction_max_horizon": 1.6, "prediction_speed": 22.0,
+	"boost_alignment": 0.80, "boost_min_percent_to_fire": 15.0,
+	"defense_trigger_distance": 38.0, "stuck_trigger_sec": 0.7,
+	"steer_gain": 1.8, "shot_commit_distance": 16.0,
+	"hit_lateral_threshold": 1.2,
+}
+const HARD_PARAMS: Dictionary = {
+	"prediction_max_horizon": 2.0, "prediction_speed": 26.0,
+	"boost_alignment": 0.75, "boost_min_percent_to_fire": 8.0,
+	"defense_trigger_distance": 42.0, "stuck_trigger_sec": 0.45,
+	"steer_gain": 2.0, "shot_commit_distance": 18.0,
+	"hit_lateral_threshold": 1.0,
+}
 
 
 func _ready() -> void:
@@ -116,6 +140,27 @@ func setup(
 	match_manager = manager
 	arena = wave_arena
 	reset()
+
+
+func set_difficulty(value: int) -> void:
+	difficulty = clampi(value, 0, 2)
+	var params: Dictionary = EASY_PARAMS if difficulty == 0 else (
+		MEDIUM_PARAMS if difficulty == 1 else HARD_PARAMS
+	)
+	prediction_max_horizon = float(params["prediction_max_horizon"])
+	prediction_speed = float(params["prediction_speed"])
+	boost_alignment = float(params["boost_alignment"])
+	boost_min_percent_to_fire = float(params["boost_min_percent_to_fire"])
+	defense_trigger_distance = float(params["defense_trigger_distance"])
+	stuck_trigger_sec = float(params["stuck_trigger_sec"])
+	steer_gain = float(params["steer_gain"])
+	shot_commit_distance = float(params["shot_commit_distance"])
+	hit_lateral_threshold = float(params["hit_lateral_threshold"])
+
+
+## -1 = freie Rollenwahl, 0 = angreifen, 1 = verteidigen (nur schwere Stufe).
+func set_team_role_hint(value: int) -> void:
+	team_role_hint = clampi(value, -1, 1)
 
 
 ## Clears every transient recovery/jump timer. Called on kickoff resets.
@@ -292,10 +337,16 @@ func _select_role(ski_pos: Vector3, intercept: Vector3, own_goal: Vector3) -> vo
 	if own_distance < clear_distance:
 		_role = Role.CLEAR
 		return
+	# Harte 2v2-Bots mit Verteidiger-Hint bleiben bewusst goal-side.
+	if difficulty == 2 and team_role_hint == 1:
+		_role = Role.SHADOW
+		return
 	if own_distance < defense_trigger_distance:
 		_role = Role.SHADOW
 		return
-	if boost < boost_seek_threshold and ball_distance > boost_seek_ball_distance:
+	if boost < boost_seek_threshold and ball_distance > boost_seek_ball_distance and not (
+		difficulty == 2 and team_role_hint == 0
+	):
 		_pad_target = _find_pad(ski_pos, intercept)
 		if _pad_target != null:
 			_role = Role.BOOST

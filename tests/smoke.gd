@@ -25,6 +25,7 @@ func _init() -> void:
 	await _test_settings()
 	await _test_radar_settings()
 	await _test_input_profiles()
+	await _test_bot_difficulty()
 	await _test_options_tabs()
 	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
@@ -264,6 +265,65 @@ func _test_input_profiles() -> void:
 	settings.reset_input_profile(MatchSettings.DEVICE_KEY, 0)
 	settings.reset_input_profile(MatchSettings.DEVICE_MOUSE, 0)
 	settings.reset_input_profile(MatchSettings.DEVICE_JOY_BUTTON, 2)
+	await process_frame
+
+
+## KI-Stufen pro Modus und Rollen-Hinweise.
+func _test_bot_difficulty() -> void:
+	var settings: MatchSettings = MatchSettings.new()
+	_check(
+		settings.difficulty_by_mode.size() == 6
+		and settings.get_difficulty(MatchManager.Mode.TWO_V_TWO) == 0,
+		"bot tiers: six modes default to easy"
+	)
+	settings.set_difficulty(MatchManager.Mode.TWO_V_TWO, 2)
+	settings.save_to_user()
+	var loaded: MatchSettings = MatchSettings.new()
+	loaded.load_from_user()
+	_check(
+		loaded.get_difficulty(MatchManager.Mode.TWO_V_TWO) == 2
+		and loaded.get_difficulty(MatchManager.Mode.ONE_V_ONE) == 0,
+		"bot tiers: per-mode value survives restart"
+	)
+	var bot: BotController = BotController.new()
+	root.add_child(bot)
+	bot.call("set_difficulty", 0)
+	var easy_horizon: float = float(bot.get("prediction_max_horizon"))
+	bot.call("set_difficulty", 1)
+	var medium_horizon: float = float(bot.get("prediction_max_horizon"))
+	bot.call("set_difficulty", 2)
+	var hard_horizon: float = float(bot.get("prediction_max_horizon"))
+	_check(
+		easy_horizon < medium_horizon and medium_horizon < hard_horizon,
+		"bot tiers: prediction horizon grows with difficulty"
+	)
+	_check(
+		float(bot.get("stuck_trigger_sec")) < 0.5
+		and float(bot.get("boost_min_percent_to_fire")) < 10.0,
+		"bot tiers: hard bots recover faster and boost deliberately"
+	)
+	bot.call("set_team_role_hint", 1)
+	_check(
+		int(bot.get("team_role_hint")) == 1 and int(bot.get("difficulty")) == 2,
+		"bot tiers: hard 2v2 role hint available"
+	)
+	settings.set_difficulty(MatchManager.Mode.ONE_V_ONE, 2)
+	var menu: MainMenu = MainMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.setup(settings)
+	var picker: OptionButton = menu.get("_difficulty_picker") as OptionButton
+	_check(picker != null and picker.item_count == 3, "bot tiers: setup exposes three levels")
+	if picker != null:
+		menu.call("_on_mode_selected", MatchManager.Mode.ONE_V_ONE)
+		_check(picker.selected == 2, "bot tiers: mode switch loads its tier")
+		menu.call("_on_difficulty_selected", 1)
+		_check(
+			settings.get_difficulty(MatchManager.Mode.ONE_V_ONE) == 1,
+			"bot tiers: setup selection is stored for the active mode"
+		)
+	for node: Node in [bot, menu]:
+		node.queue_free()
 	await process_frame
 
 

@@ -326,6 +326,19 @@ func _test_roster_and_wiring() -> void:
 	var loaded: MatchSettings = MatchSettings.new()
 	loaded.load_from_user()
 	_check(loaded.mode == MatchManager.Mode.TWO_V_TWO, "settings: 2v2 mode roundtrip")
+	settings.set_difficulty(MatchManager.Mode.TWO_V_TWO, 2)
+	game.call("_apply_mode", MatchManager.Mode.TWO_V_TWO)
+	var hard_bot: Node = game.get("_bot") as Node
+	var hard_bot_a: Node = game.get("_bot_a") as Node
+	_check(
+		int(hard_bot.get("difficulty")) == 2 and int(hard_bot_a.get("difficulty")) == 2,
+		"bot tiers: hard tier reaches both 2v2 bots"
+	)
+	_check(
+		int(hard_bot.get("team_role_hint")) == 1
+		and int(hard_bot_a.get("team_role_hint")) == 0,
+		"bot tiers: hard 2v2 attacker and defender assigned"
+	)
 
 	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
 	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")

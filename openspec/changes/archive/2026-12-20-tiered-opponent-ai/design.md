@@ -30,6 +30,10 @@ See `proposal.md` for motivation. `BotController` currently implements attack/de
 3. Add checks for reaction, prediction, boost use and no-cheat constraints.
 4. Run `openspec validate` and both suites.
 
+## Resolved Decision
+
+- Hard-tier bots in **2v2 coordinate roles**: one attacks, one defends. Easy and medium keep both bots on the same free role selection.
+
 ## Open Questions
 
-- Should hard-tier bots get team-role coordination (one attacks, one defends) in 2v2?
+None that affect these specs.
