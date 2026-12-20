@@ -142,3 +142,14 @@ The shared selection screen MUST be a vertical list of title, selection area and
 #### Scenario: Controller navigation preserved
 - **WHEN** the player uses the gamepad on the shared selection screen
 - **THEN** A/click confirms the highlighted model, B/back cancels readiness or returns to the main menu, and focus stays on visible controls
+
+### Requirement: Animated preview riders
+The selection preview MUST play the rigged rider idle tilt of all three rider models while it is rendering.
+
+#### Scenario: Preview rigs animate
+- **WHEN** the selection screen is open
+- **THEN** all three preview riders animate their rider bone through the skeleton and bob on the water
+
+#### Scenario: Preview animation stops with the viewport
+- **WHEN** the selection screen closes
+- **THEN** preview animation stops together with the preview viewport

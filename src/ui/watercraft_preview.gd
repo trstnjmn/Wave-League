@@ -53,6 +53,9 @@ var _camera: Camera3D
 var _stage: Node3D
 var _water_material: ShaderMaterial
 var _holders: Array[Node3D] = []
+## Skeleton-Rigs der Vorschau-Modelle; animate() nutzt die Vorschau-Uhr _time,
+## die mit set_active(false) stoppt - die Animation endet mit dem Viewport.
+var _rigs: Array[RiderRig] = []
 var _labels: Array[Label3D] = []
 var _highlight_rings: Array[MeshInstance3D] = []
 var _highlight_materials: Array[StandardMaterial3D] = []
@@ -327,6 +330,13 @@ func _build_models() -> void:
 		)
 		if model != null:
 			model.name = "RiderModel"
+			var mesh_nodes: Array[Node] = model.find_children(
+				"*", "MeshInstance3D", true, false
+			)
+			if mesh_nodes.is_empty() and model is MeshInstance3D:
+				mesh_nodes.append(model)
+			if not mesh_nodes.is_empty():
+				_rigs.append(RiderRig.create(mesh_nodes[0] as MeshInstance3D))
 		else:
 			var fallback: MeshInstance3D = _build_fallback_model(index)
 			holder.add_child(fallback)
@@ -462,6 +472,12 @@ func _update_models(delta: float) -> void:
 		holder.rotation.y = MODEL_YAW[index] + sin(_time * 0.45 + _phases[index]) * 0.04
 		var scale_factor: float = lerpf(0.96, 1.08, blend)
 		holder.scale = Vector3.ONE * scale_factor
+
+		if index < _rigs.size():
+			var rig: RiderRig = _rigs[index]
+			if rig != null:
+				# Nur die dezente Idle-Neigung laeuft in der Vorschau.
+				rig.animate(_time * TAU * RiderRig.PHASE_RATE, 0.0, 0.0)
 
 		var ring: MeshInstance3D = _highlight_rings[index]
 		ring.visible = _selected[index] or blend > 0.01

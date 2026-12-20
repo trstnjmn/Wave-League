@@ -1280,6 +1280,113 @@ func _test_watercraft_models() -> void:
 		and ski.get("_boost_player") != null and ski.get("_carve_player") != null,
 		"watercraft: jet ski regains motor after variant switch"
 	)
+	# Skeleton-Rigs: jedes authorne Modell traegt jetzt ein 2-Knochen-Skeleton.
+	for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
+		ski.set_watercraft_variant(variant)
+		var variant_rig: RiderRig = ski.get("_rider_rig")
+		_check(
+			variant_rig != null and variant_rig.skeleton != null
+			and variant_rig.skeleton.get_bone_count() == 2,
+			"rig: variant %d has 2-bone skeleton" % variant
+		)
+		if variant_rig == null or variant_rig.skeleton == null:
+			continue
+		var rig_mesh: MeshInstance3D = variant_rig.mesh_instance
+		var rig_arrays: Array = (rig_mesh.mesh as ArrayMesh).surface_get_arrays(0)
+		var rig_verts: PackedVector3Array = rig_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var rig_bones: PackedInt32Array = rig_arrays[Mesh.ARRAY_BONES] as PackedInt32Array
+		_check(
+			rig_bones.size() == rig_verts.size() * 4,
+			"rig: variant %d mesh is skinned" % variant
+		)
+		# Kein Bone-Index ausserhalb des Skeletons - sonst verschwindet
+		# das skinned Mesh komplett (Jetski-Bug).
+		var max_bone: int = -1
+		for bone_index: int in rig_bones:
+			max_bone = maxi(max_bone, bone_index)
+		_check(
+			max_bone < variant_rig.skeleton.get_bone_count(),
+			"rig: variant %d bone indices stay in range" % variant
+		)
+	# Animation folgt der Simulations-Uhr: eingefrorene Uhr friert die Pose.
+	ski.set_watercraft_variant(JetSki.Watercraft.DOLPHIN)
+	var dolphin_rig: RiderRig = ski.get("_rider_rig")
+	if dolphin_rig != null and dolphin_rig.skeleton != null:
+		var rig_skeleton: Skeleton3D = dolphin_rig.skeleton
+		ski.controls.steer = 0.0
+		ski.controls.lean = 0.0
+		ski.set_simulation_time(2.0)
+		ski.call("_update_rider_pose", 1.0 / 60.0)
+		var frozen_pose: Quaternion = rig_skeleton.get_bone_pose_rotation(
+			RiderRig.RIDER_BONE
+		)
+		ski.call("_update_rider_pose", 0.5)
+		_check(
+			rig_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE) == frozen_pose,
+			"rig: rider animation freezes with the simulation clock"
+		)
+		ski.set_simulation_time(2.35)
+		ski.call("_update_rider_pose", 1.0 / 60.0)
+		_check(
+			rig_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE) != frozen_pose,
+			"rig: rider idle advances with the simulation clock"
+		)
+		# Das Fahrzeug selbst bleibt starr: Hull-Bone nie animiert.
+		_check(
+			rig_skeleton.get_bone_pose_rotation(RiderRig.HULL_BONE)
+			== Quaternion.IDENTITY,
+			"rig: hull bone stays at rest"
+		)
+		ski.controls.steer = 1.0
+		ski.call("_update_rider_pose", 1.0 / 60.0)
+		var leaned: Quaternion = rig_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE)
+		# Bone-Space zeigt im Match durch das YAW=PI gedreht, das Roll-
+		# Vorzeichen ist hier das gespiegelte des Welt-Raums.
+		_check(
+			(leaned * Vector3.UP).x < -0.05,
+			"rig: rider rolls into the turn"
+		)
+		ski.controls.steer = 0.0
+		ski.controls.lean = 1.0
+		ski.call("_update_rider_pose", 1.0 / 60.0)
+		var pitched: Quaternion = rig_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE)
+		_check(
+			(pitched * Vector3.UP).z < -0.05,
+			"rig: rider pitches forward under acceleration"
+		)
+		ski.controls.lean = 0.0
+	# Kollision bleibt Code-Eigentum: die Animation bewegt sie nicht.
+	var hull_col: CollisionShape3D = ski.get_node_or_null("HullCollision") as CollisionShape3D
+	var rider_col: CollisionShape3D = ski.get_node_or_null("RiderCollision") as CollisionShape3D
+	_check(
+		hull_col != null and rider_col != null,
+		"rig: hull and rider colliders present"
+	)
+	if hull_col != null and rider_col != null:
+		var hull_before: Transform3D = hull_col.global_transform
+		var rider_before: Transform3D = rider_col.global_transform
+		ski.set_simulation_time(3.0)
+		ski.call("_update_rider_pose", 1.0 / 60.0)
+		_check(
+			hull_col.global_transform == hull_before
+			and rider_col.global_transform == rider_before,
+			"rig: colliders stay out of the animated parts"
+		)
+		var rig_visual_root: Node3D = ski.get("_visual_root") as Node3D
+		var rig_model: Node3D = (
+			rig_visual_root.get_node_or_null("WatercraftModel") as Node3D
+			if rig_visual_root != null else null
+		)
+		if rig_model != null:
+			var rig_model_mesh: MeshInstance3D = (
+				rig_model.find_children("*", "MeshInstance3D", true, false)[0]
+				as MeshInstance3D
+			)
+			var rig_model_aabb: AABB = rig_model_mesh.global_transform * rig_model_mesh.mesh.get_aabb()
+			_check(
+				absf(rig_model_aabb.size.z - JetSki.HULL_SIZE.z) < 0.15,
+				"rig: hull collider length matches rigged model"
+			)
 	ski.queue_free()
 	audio.queue_free()
 	await process_frame
@@ -1487,6 +1594,26 @@ func _test_watercraft_select() -> void:
 				absf(holder0.position.y) < 0.35 and holder0.position.y != y_before,
 				"watercraft: preview riders bob on the water surface"
 			)
+		var preview_rigs: Array = preview.get("_rigs") as Array
+		_check(
+			preview_rigs.size() == 3,
+			"watercraft: preview rigs one skeleton per rider model"
+		)
+		if not preview_rigs.is_empty():
+			var preview_rig: RiderRig = preview_rigs[0] as RiderRig
+			var preview_skeleton: Skeleton3D = (
+				preview_rig.skeleton if preview_rig != null else null
+			)
+			if preview_skeleton != null:
+				var preview_pose: Quaternion = preview_skeleton.get_bone_pose_rotation(
+					RiderRig.RIDER_BONE
+				)
+				preview.call("_process", 0.5)
+				_check(
+					preview_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE)
+					!= preview_pose,
+					"watercraft: preview rider rigs animate while open"
+				)
 		var labels: Array = preview.get("_labels") as Array
 		_check(
 			labels.size() == 3 and (labels[0] as Label3D).text == WlI18n.t("watercraft.dolphin"),
@@ -1554,6 +1681,23 @@ func _test_watercraft_select() -> void:
 			and closed_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"watercraft: preview stops rendering when closed"
 		)
+		# Skeleton-Animation stoppt mit dem Viewport.
+		var closed_rigs: Array = preview.get("_rigs") as Array
+		if not closed_rigs.is_empty():
+			var closed_rig: RiderRig = closed_rigs[0] as RiderRig
+			var closed_skeleton: Skeleton3D = (
+				closed_rig.skeleton if closed_rig != null else null
+			)
+			if closed_skeleton != null:
+				var closed_pose: Quaternion = closed_skeleton.get_bone_pose_rotation(
+					RiderRig.RIDER_BONE
+				)
+				preview.call("_process", 0.5)
+				_check(
+					closed_skeleton.get_bone_pose_rotation(RiderRig.RIDER_BONE)
+					== closed_pose,
+					"watercraft: preview rider rigs freeze when closed"
+				)
 	# B macht die Bereitschaft rueckgaengig, erst danach verlaesst es die Auswahl.
 	screen.show_select(slots)
 	screen.call("_on_player_confirm_pressed", 0)

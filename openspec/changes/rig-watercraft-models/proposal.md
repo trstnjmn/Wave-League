@@ -2,15 +2,16 @@
 
 ## Why
 
-The three authored watercraft rider models (dolphin, jet-ski rider, shark) are static meshes: rider lean and steering are procedural node transforms, and the models themselves have no skeleton or animation. The player wants rigged/animated variants so the riders visibly swim, lean and react.
+The three authored watercraft rider models (dolphin, jet-ski rider, shark) are static meshes: rider lean and steering are procedural node transforms, and the models themselves have no skeleton or animation. The player wants the riders visibly leaning on the watercraft - but only the rider, not the watercraft.
 
 ## What Changes
 
-- Provide a skeleton/rig for each of the three rider models and authored or code-driven animations (idle, lean/steer, landing/capsize, swim for the animal riders).
+- Provide a runtime skeleton/rig for each of the three rider models (code-driven, `.glb` files untouched).
+- Animate only the rider's upper-body/head tilt (lean, steer and a subtle idle); the watercraft hull and animal bodies stay unanimated.
 - Drive all animation from the shared simulation clock, not wall time.
-- Keep collision shapes in sync with rigged geometry, excluding animated parts where needed.
-- Show the animations in the watercraft selection 3D preview as well as in the match.
-- Keep `.tscn` files minimal and allow authored `.glb` variants only for these models.
+- Keep collision shapes code-owned and untouched by the animation.
+- Show the same rider idle animation in the watercraft selection 3D preview as well as in the match.
+- Keep `.tscn` files minimal; no authored `.glb` variants are needed.
 
 ## Capabilities
 
@@ -25,5 +26,4 @@ None.
 
 ## Impact
 
-- Files: `assets/models/Riders/*`, `src/jetski/jet_ski.gd`, `src/gimmicks/animal_rig.gd`, `src/environment/model_loader.gd`, `src/ui/watercraft_preview.gd`, `tests/smoke.gd`, `openspec/specs/*` via the older `openspec/spec.md` §4 notes in `docs/ARCHITECTURE.md`.
-- Scoped-edit exception: rigged `.glb` variants are explicitly allowed for these three models.
+- Files: `src/jetski/rider_rig.gd` (new), `src/jetski/jet_ski.gd`, `src/ui/watercraft_preview.gd`, `tests/smoke.gd`, `openspec/specs/*` via sync.

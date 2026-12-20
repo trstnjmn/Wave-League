@@ -297,6 +297,9 @@ var _visual_root: Node3D
 ## animiert werden koennen, ohne die Physik des Rumpfes zu beeinflussen.
 var _rider_pivot: Node3D
 var _rider_head_pivot: Node3D
+## Skeleton-Rig des authornen Modells (Delfin/Jetski/Hai); Pose laeuft
+## ueber die Simulations-Uhr, nicht ueber Wall-Time.
+var _rider_rig: RiderRig
 var _parked: bool = false
 var _parked_was_player_controlled: bool = true
 
@@ -1369,6 +1372,7 @@ func _build_visuals() -> void:
 func _populate_visuals() -> void:
 	_rider_pivot = null
 	_rider_head_pivot = null
+	_rider_rig = null
 	if _visual_root == null:
 		return
 	if use_authored_models:
@@ -1382,10 +1386,21 @@ func _populate_visuals() -> void:
 		if model != null:
 			model.name = "WatercraftModel"
 			model.rotation.y = WATERCRAFT_MODEL_YAW
+			_rider_rig = _rig_attached_model(model)
 			return
 	_build_hull()
 	_build_deck_details()
 	_build_rider()
+
+
+## Riggt das erste Mesh eines angehaengten Rider-Modells (Skeleton + Gewichte).
+func _rig_attached_model(model: Node3D) -> RiderRig:
+	var mesh_nodes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+	if mesh_nodes.is_empty() and model is MeshInstance3D:
+		mesh_nodes.append(model)
+	if mesh_nodes.is_empty():
+		return null
+	return RiderRig.create(mesh_nodes[0] as MeshInstance3D)
 
 
 ## Switches the visual watercraft at runtime (selection screen / rematch).
@@ -1704,6 +1719,16 @@ func _build_rider() -> void:
 ## Fahrer-Pose aus Lenkung, Gewichtsverlagerung und Fahrzustand. Alles
 ## passiert am Visual-Pivot; RigidBody3D, Kollision und Auftrieb bleiben unberuehrt.
 func _update_rider_pose(delta: float) -> void:
+	if _rider_rig != null:
+		# Phase stammt von der gemeinsamen Simulations-Uhr: stoppt die Uhr,
+		# friert die Fahrer-Animation ein - kein Wall-Time-Drift. Animiert
+		# wird nur die Neigung des Fahrers, das Fahrzeug bleibt starr.
+		_rider_rig.animate(
+			simulation_time * TAU * RiderRig.PHASE_RATE,
+			controls.steer + controls.yaw,
+			controls.lean
+		)
+		return
 	if _rider_pivot == null:
 		return
 	var lean: float = clampf(controls.lean, -1.0, 1.0)
