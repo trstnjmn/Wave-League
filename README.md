@@ -15,7 +15,7 @@ und Kickoff-Hotkey erhalten und ist nur im Debug-Build vollständig verfügbar.
 
 ## Build / Export
 
-Version: `0.1.1-beta` (`application/config/version` in `project.godot`).
+Version: `0.1.2-beta` (`application/config/version` in `project.godot`).
 
 Voraussetzung: **Godot 4.8 Export-Templates** installiert.
 
