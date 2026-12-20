@@ -21,6 +21,10 @@ The Controls tab MUST let the player remap gameplay actions for the keyboard/mou
 - **WHEN** the remap panel is used with a gamepad
 - **THEN** D-pad/stick moves focus, A starts capture, B cancels capture or returns, and all controls remain reachable
 
+#### Scenario: Name a player slot
+- **WHEN** the player edits the slot name field and confirms
+- **THEN** the slot selector shows the new name for that controller profile
+
 ### Requirement: Controls tab scope
 The Controls tab MUST contain only input-related settings and MUST NOT show a local-player count control.
 

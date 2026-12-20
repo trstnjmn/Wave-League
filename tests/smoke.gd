@@ -24,6 +24,7 @@ func _wait_phase(mgr: Node, target: int, max_frames: int = 400) -> bool:
 func _init() -> void:
 	await _test_settings()
 	await _test_radar_settings()
+	await _test_input_profiles()
 	await _test_options_tabs()
 	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
@@ -153,6 +154,115 @@ func _test_radar_settings() -> void:
 	_check(missing.radar_visible, "settings: radar visibility defaults to visible")
 	for node: Node in [radar, pad_a, pad_b, hud, panel]:
 		node.queue_free()
+	await process_frame
+
+
+## Getrennte Eingabe-Profile und benennbare Spieler-Slots.
+func _test_input_profiles() -> void:
+	var settings: MatchSettings = MatchSettings.new()
+	_check(
+		settings.keyboard_bindings.is_empty()
+		and settings.controller_bindings.size() == MatchSettings.CONTROLLER_SLOT_COUNT
+		and settings.player_names.size() == MatchSettings.CONTROLLER_SLOT_COUNT,
+		"input profiles: desktop map and four controller profiles"
+	)
+	var key_binding: Dictionary = {
+		"type": MatchSettings.DEVICE_KEY, "code": 32, "sign": 0.0
+	}
+	settings.set_binding_descriptor(MatchSettings.DEVICE_KEY, 0, "jump", key_binding)
+	var key_events: Array[InputEvent] = InputMap.action_get_events(&"jump")
+	var key_applied: bool = false
+	for event: InputEvent in key_events:
+		if event is InputEventKey and (event as InputEventKey).physical_keycode == 32:
+			key_applied = true
+	_check(settings.get_binding("jump") == 32 and key_applied, "input profiles: keyboard applied to InputMap")
+	var pad_binding: Dictionary = {
+		"type": MatchSettings.DEVICE_JOY_BUTTON, "code": 5, "sign": 0.0
+	}
+	settings.set_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 2, "boost", pad_binding)
+	_check(
+		settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 2, "boost") == pad_binding
+		and settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 0, "boost").is_empty(),
+		"input profiles: controller slot stays independent"
+	)
+	var conflict: String = settings.binding_conflict(
+		MatchSettings.DEVICE_KEY, 0, "throttle", key_binding
+	)
+	settings.set_binding_descriptor(MatchSettings.DEVICE_KEY, 0, "throttle", key_binding)
+	_check(
+		conflict == "jump" and settings.get_binding("throttle") == 32,
+		"input profiles: conflict warns but still applies"
+	)
+	settings.set_player_name(1, "Kai")
+	settings.save_to_user()
+	var loaded: MatchSettings = MatchSettings.new()
+	loaded.load_from_user()
+	_check(
+		loaded.get_player_name(1) == "Kai" and loaded.get_binding("jump") == 32,
+		"input profiles: names and bindings survive restart"
+	)
+	settings.set_player_name(1, "   ")
+	_check(settings.get_player_name(1) == "Spieler 2", "input profiles: empty name fallback")
+
+	var panel: InputRemapPanel = InputRemapPanel.new()
+	root.add_child(panel)
+	await process_frame
+	panel.setup(settings)
+	var tabs: TabContainer = panel.get("_tabs") as TabContainer
+	var name_edit: LineEdit = panel.get("_name_edit") as LineEdit
+	var slot_option: OptionButton = panel.get("_slot_option") as OptionButton
+	var buttons: Dictionary = panel.get("_buttons") as Dictionary
+	_check(
+		tabs != null and tabs.get_tab_count() == 2 and name_edit != null
+		and slot_option != null and buttons.size() == 28,
+		"input profiles: remap panel has two device sections"
+	)
+	panel.call("_on_name_submitted", "Lena")
+	_check(slot_option.get_item_text(0) == "P1 · Lena", "input profiles: slot name shown in selector")
+	panel.call("_begin_capture", MatchSettings.DEVICE_KEY, 0, "boost")
+	var key_event: InputEventKey = InputEventKey.new()
+	key_event.physical_keycode = 65
+	key_event.pressed = true
+	panel.call("_input", key_event)
+	_check(settings.get_binding("boost") == 65, "input profiles: keyboard capture updates desktop profile")
+	panel.call("_begin_capture", MatchSettings.DEVICE_MOUSE, 0, "throttle")
+	var mouse_event: InputEventMouseButton = InputEventMouseButton.new()
+	mouse_event.button_index = MOUSE_BUTTON_RIGHT
+	mouse_event.pressed = true
+	panel.call("_input", mouse_event)
+	var mouse_binding: Dictionary = settings.get_binding_descriptor(
+		MatchSettings.DEVICE_MOUSE, 0, "throttle"
+	)
+	_check(
+		int(mouse_binding.get("type", -1)) == MatchSettings.DEVICE_MOUSE
+		and int(mouse_binding.get("code", 0)) == MOUSE_BUTTON_RIGHT,
+		"input profiles: mouse capture stores a mouse binding"
+	)
+	slot_option.select(2)
+	panel.call("_begin_capture", MatchSettings.DEVICE_JOY_BUTTON, 0, "jump")
+	var pad_event: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_event.button_index = JOY_BUTTON_X
+	pad_event.pressed = true
+	panel.call("_input", pad_event)
+	var slot_two: Dictionary = settings.get_binding_descriptor(
+		MatchSettings.DEVICE_JOY_BUTTON, 2, "jump"
+	)
+	_check(
+		int(slot_two.get("type", -1)) == MatchSettings.DEVICE_JOY_BUTTON
+		and int(slot_two.get("code", 0)) == JOY_BUTTON_X
+		and settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 0, "jump").is_empty(),
+		"input profiles: controller capture respects selected slot"
+	)
+
+	var options: OptionsPanel = OptionsPanel.new()
+	root.add_child(options)
+	await process_frame
+	_check(options.get("_local_players") == null, "options: local player control removed")
+	for node: Node in [panel, options]:
+		node.queue_free()
+	settings.reset_input_profile(MatchSettings.DEVICE_KEY, 0)
+	settings.reset_input_profile(MatchSettings.DEVICE_MOUSE, 0)
+	settings.reset_input_profile(MatchSettings.DEVICE_JOY_BUTTON, 2)
 	await process_frame
 
 

@@ -83,6 +83,10 @@ on/off and human/bot per slot; `fill_bots` fills the rest. `SplitScreen` builds
 2–4 `SubViewport`s in a grid with one camera, boost gauge and pad channel per
 player, releases the main camera, and hides coastal decor for 3+ views.
 
+## Input profiles
+
+`MatchSettings` keeps one keyboard/mouse binding map and four per-slot controller maps, each holding typed descriptors (key, mouse button, joypad button or axis with sign). Desktop bindings are applied to `InputMap` without erasing gamepad events or classic UI navigation; slot 1 also maps its controller bindings onto primary pad 0. Slots 2–4 read their own device directly in `JetSki._gather_assigned_gamepad_controls()` using the injected per-slot profile, falling back to the hardcoded defaults when no custom map exists. Each slot carries a persisted player name, so a profile is name plus controller bindings. The Controls tab edits these profiles and no longer hosts the local-player count (that lives in `MultiplayerSetup`).
+
 ## Audio, environment and gimmicks
 
 `AudioManager` owns separate players for music, engine/boost/carve loops, UI,

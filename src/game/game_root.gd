@@ -307,6 +307,8 @@ func _apply_gameplay_options() -> void:
 	for ski: JetSki in _all_skis:
 		if is_instance_valid(ski):
 			ski.set("infinite_boost", _settings.infinite_boost)
+			var slot: int = ski.player_index if ski.player_index >= 0 else 0
+			ski.call("set_input_profile", _settings.get_controller_profile(slot))
 	if is_instance_valid(_arena):
 		var pads: Array = _arena.call("get_boost_pads") as Array
 		for pad: Node3D in pads:

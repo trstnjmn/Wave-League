@@ -11,7 +11,26 @@ signal settings_changed
 
 var _camera_ref: MatchCamera = null
 ## action name -> physical keycode. Leer = InputMap-Default beibehalten.
+## Eingabe-Profile: ein Tastatur/Maus-Profil plus vier Controller-Profile
+## (eins pro Spieler-Slot). Deskriptoren: type/code/sign.
+const INPUT_ACTIONS: Array[String] = [
+	"steer_left", "steer_right", "throttle", "brake_reverse",
+	"jump", "boost", "ball_cam_toggle", "roll_air",
+	"air_roll_left", "air_roll_right", "yaw_left", "yaw_right",
+	"air_pitch_up", "air_pitch_down"
+]
+const DEVICE_KEY: int = 0
+const DEVICE_MOUSE: int = 1
+const DEVICE_JOY_BUTTON: int = 2
+const DEVICE_JOY_AXIS: int = 3
+const CONTROLLER_SLOT_COUNT: int = 4
+
 var input_bindings: Dictionary = {}
+var keyboard_bindings: Dictionary = {}
+var controller_bindings: Array[Dictionary] = [{}, {}, {}, {}]
+var player_names: Array[String] = [
+	"Spieler 1", "Spieler 2", "Spieler 3", "Spieler 4"
+]
 @export_range(0, 1, 1) var language: int = WlI18n.Language.DE
 
 ## Duration 0 means an unlimited match (training). Mode values mirror
@@ -218,38 +237,191 @@ func set_language(value: int) -> void:
 	settings_changed.emit()
 
 
+## Rueckwaertskompatibel: Tastatur-Keycode einer Aktion.
 func get_binding(action: String) -> int:
-	if input_bindings.has(action):
-		return int(input_bindings[action])
-	if not InputMap.has_action(action):
+	var descriptor: Dictionary = get_binding_descriptor(DEVICE_KEY, 0, action)
+	if descriptor.is_empty():
 		return 0
-	for event: InputEvent in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			var key: InputEventKey = event as InputEventKey
-			if key.physical_keycode != 0:
-				return key.physical_keycode
-	return 0
+	return int(descriptor.get("code", 0))
 
 
 func set_binding(action: String, keycode: int) -> void:
 	if keycode == 0 or not InputMap.has_action(action):
 		return
-	input_bindings[action] = keycode
+	set_binding_descriptor(
+		DEVICE_KEY, 0, action, _descriptor(DEVICE_KEY, keycode, 0.0)
+	)
+
+
+func _descriptor(type_id: int, code: int, sign: float) -> Dictionary:
+	return {"type": type_id, "code": code, "sign": sign}
+
+
+func _profile(device: int, slot: int) -> Dictionary:
+	if device == DEVICE_JOY_BUTTON or device == DEVICE_JOY_AXIS:
+		return controller_bindings[clampi(slot, 0, CONTROLLER_SLOT_COUNT - 1)]
+	return keyboard_bindings
+
+
+func get_binding_descriptor(device: int, slot: int, action: String) -> Dictionary:
+	var profile: Dictionary = _profile(device, slot)
+	if not profile.has(action):
+		return {}
+	var value: Variant = profile[action]
+	if value is Dictionary:
+		return value
+	if value is int and int(value) != 0:
+		return _descriptor(DEVICE_KEY, int(value), 0.0)
+	return {}
+
+
+func get_controller_profile(slot: int) -> Dictionary:
+	return controller_bindings[clampi(slot, 0, CONTROLLER_SLOT_COUNT - 1)]
+
+
+func get_player_name(slot: int) -> String:
+	var index: int = clampi(slot, 0, CONTROLLER_SLOT_COUNT - 1)
+	return player_names[index]
+
+
+func set_player_name(slot: int, value: String) -> void:
+	var index: int = clampi(slot, 0, CONTROLLER_SLOT_COUNT - 1)
+	var name_value: String = value.strip_edges().substr(0, 24)
+	if name_value.is_empty():
+		name_value = "Spieler %d" % (index + 1)
+	if player_names[index] == name_value:
+		return
+	player_names[index] = name_value
+	settings_changed.emit()
+
+
+func set_binding_descriptor(
+	device: int, slot: int, action: String, descriptor: Dictionary
+) -> void:
+	if descriptor.is_empty() or not InputMap.has_action(action):
+		return
+	var type_id: int = int(descriptor.get("type", -1))
+	if type_id < DEVICE_KEY or type_id > DEVICE_JOY_AXIS:
+		return
+	_profile(device, slot)[action] = descriptor
 	apply_input()
 	settings_changed.emit()
 
 
+func binding_conflict(
+	device: int, slot: int, action: String, descriptor: Dictionary
+) -> String:
+	for other_action: Variant in _profile(device, slot).keys():
+		if String(other_action) != action and _profile(device, slot)[other_action] == descriptor:
+			return String(other_action)
+	return ""
+
+
+func reset_input_profile(device: int, slot: int) -> void:
+	_profile(device, slot).clear()
+	apply_input()
+	settings_changed.emit()
+
+
+func _event_from_descriptor(descriptor: Dictionary) -> InputEvent:
+	if descriptor.is_empty():
+		return null
+	var type_id: int = int(descriptor.get("type", -1))
+	var code: int = int(descriptor.get("code", 0))
+	match type_id:
+		DEVICE_KEY:
+			var key: InputEventKey = InputEventKey.new()
+			key.physical_keycode = code
+			return key
+		DEVICE_MOUSE:
+			var mouse: InputEventMouseButton = InputEventMouseButton.new()
+			mouse.button_index = code
+			return mouse
+		DEVICE_JOY_BUTTON:
+			var button: InputEventJoypadButton = InputEventJoypadButton.new()
+			button.button_index = code
+			button.device = 0
+			return button
+		DEVICE_JOY_AXIS:
+			var motion: InputEventJoypadMotion = InputEventJoypadMotion.new()
+			motion.axis = code
+			motion.axis_value = signf(float(descriptor.get("sign", 0.0))) if (
+				float(descriptor.get("sign", 0.0)) != 0.0
+			) else 1.0
+			motion.device = 0
+			return motion
+	return null
+
+
+static var _default_input_events: Dictionary = {}
+
+
+func _capture_default_input_events() -> void:
+	if not _default_input_events.is_empty():
+		return
+	for action: String in INPUT_ACTIONS:
+		if InputMap.has_action(action):
+			_default_input_events[action] = (
+				InputMap.action_get_events(StringName(action)).duplicate()
+			)
+
+
 func apply_input() -> void:
-	for raw_action: Variant in input_bindings.keys():
-		var action: StringName = StringName(String(raw_action))
+	_capture_default_input_events()
+	# Nur Tastatur/Maus-Events ersetzen; Gamepad-Events und UI-Actions bleiben.
+	for action: String in INPUT_ACTIONS:
 		if not InputMap.has_action(action):
 			continue
-		for event: InputEvent in InputMap.action_get_events(action):
-			if event is InputEventKey:
-				InputMap.action_erase_event(action, event)
-		var key_event: InputEventKey = InputEventKey.new()
-		key_event.physical_keycode = int(input_bindings[raw_action])
-		InputMap.action_add_event(action, key_event)
+		var action_name: StringName = StringName(action)
+		var desktop: Dictionary = get_binding_descriptor(DEVICE_KEY, 0, action)
+		if desktop.is_empty():
+			# Nach einem Reset die projektseitigen Default-Tasten wiederherstellen.
+			for original: InputEvent in _default_input_events.get(action, []):
+				if not (original is InputEventKey or original is InputEventMouseButton):
+					continue
+				var current_events: Array[InputEvent] = InputMap.action_get_events(action_name)
+				if not current_events.has(original):
+					InputMap.action_add_event(action_name, original)
+			continue
+		for event: InputEvent in InputMap.action_get_events(action_name):
+			if event is InputEventKey or event is InputEventMouseButton:
+				InputMap.action_erase_event(action_name, event)
+		var desktop_event: InputEvent = _event_from_descriptor(desktop)
+		if desktop_event != null:
+			InputMap.action_add_event(action_name, desktop_event)
+	# Slot 1 steuerz zusaetzlich den primären Gamepad (Pad 0) ueber InputMap.
+	var slot_one: Dictionary = controller_bindings[0]
+	for action: String in INPUT_ACTIONS:
+		if not slot_one.has(action) or not InputMap.has_action(action):
+			continue
+		var type_id: int = int((slot_one[action] as Dictionary).get("type", -1))
+		if type_id != DEVICE_JOY_BUTTON and type_id != DEVICE_JOY_AXIS:
+			continue
+		var pad_event: InputEvent = _event_from_descriptor(slot_one[action] as Dictionary)
+		if pad_event != null:
+			InputMap.action_add_event(StringName(action), pad_event)
+
+
+func _validate_profile(raw: Variant, desktop_only: bool) -> Dictionary:
+	var result: Dictionary = {}
+	if not raw is Dictionary:
+		return result
+	for raw_action: Variant in (raw as Dictionary).keys():
+		var action: String = String(raw_action)
+		if not INPUT_ACTIONS.has(action):
+			continue
+		var descriptor: Variant = (raw as Dictionary)[raw_action]
+		if not descriptor is Dictionary:
+			continue
+		var type_id: int = int((descriptor as Dictionary).get("type", -1))
+		if type_id < DEVICE_KEY or type_id > DEVICE_JOY_AXIS:
+			continue
+		if desktop_only and type_id > DEVICE_MOUSE:
+			continue
+		if int((descriptor as Dictionary).get("code", 0)) <= 0:
+			continue
+		result[action] = descriptor
+	return result
 
 
 func set_graphics_quality(value: int) -> void:
@@ -408,13 +580,15 @@ func to_store_values() -> Dictionary:
 		"match/watercraft_2": watercraft_slots[2],
 		"match/watercraft_3": watercraft_slots[3],
 		"ui/language": language,
-		"input/steer_left": get_binding("steer_left"),
-		"input/steer_right": get_binding("steer_right"),
-		"input/throttle": get_binding("throttle"),
-		"input/brake_reverse": get_binding("brake_reverse"),
-		"input/jump": get_binding("jump"),
-		"input/boost": get_binding("boost"),
-		"input/ball_cam_toggle": get_binding("ball_cam_toggle"),
+		"input/keyboard": keyboard_bindings,
+		"input/controller_0": controller_bindings[0],
+		"input/controller_1": controller_bindings[1],
+		"input/controller_2": controller_bindings[2],
+		"input/controller_3": controller_bindings[3],
+		"profile/name_0": player_names[0],
+		"profile/name_1": player_names[1],
+		"profile/name_2": player_names[2],
+		"profile/name_3": player_names[3],
 		"graphics/quality": graphics_quality,
 		"camera/fov": camera_fov,
 		"camera/stiffness": camera_stiffness,
@@ -468,10 +642,23 @@ func load_from_user() -> void:
 		)
 	language = _clamped_int(values.get("ui/language", language), language, 0, 1)
 	WlI18n.set_language(language)
-	for action: String in ["steer_left", "steer_right", "throttle", "brake_reverse", "jump", "boost", "ball_cam_toggle"]:
-		var raw: Variant = values.get("input/" + action, 0)
-		if raw is int and int(raw) != 0:
-			input_bindings[action] = int(raw)
+	input_bindings.clear()
+	if values.has("input/keyboard"):
+		keyboard_bindings = _validate_profile(values["input/keyboard"], true)
+	else:
+		# Migration: alte flache Tastatur-Belegungen in das neue Profil.
+		for action: String in INPUT_ACTIONS:
+			var raw: Variant = values.get("input/" + action, 0)
+			if raw is int and int(raw) != 0:
+				keyboard_bindings[action] = _descriptor(DEVICE_KEY, int(raw), 0.0)
+				input_bindings[action] = int(raw)
+	for slot: int in range(CONTROLLER_SLOT_COUNT):
+		controller_bindings[slot] = _validate_profile(
+			values.get("input/controller_%d" % slot, {}), false
+		)
+		var raw_name: Variant = values.get("profile/name_%d" % slot, "")
+		if raw_name is String and not String(raw_name).strip_edges().is_empty():
+			player_names[slot] = String(raw_name).strip_edges().substr(0, 24)
 	apply_input()
 	graphics_quality = _clamped_int(values.get("graphics/quality", graphics_quality), graphics_quality, 0, 2)
 	camera_fov = _clamped_float(values.get("camera/fov", camera_fov), camera_fov, 70.0, 130.0)

@@ -35,3 +35,18 @@ Configured bindings MUST be applied to the shared input actions and to each hull
 #### Scenario: UI navigation preserved
 - **WHEN** remapped gameplay actions are applied
 - **THEN** accept/back/tab navigation still works with keyboard and gamepad
+
+### Requirement: Player profiles
+Each controller slot MUST be a named, persistable player profile combining its custom name and controller bindings.
+
+#### Scenario: Rename a slot
+- **WHEN** the player enters a name for slot 2 and confirms
+- **THEN** slot 2 shows that name in the remap UI and after a restart
+
+#### Scenario: Profile independence
+- **WHEN** slot 2 is renamed and its bindings are changed
+- **THEN** slot 1, 3 and 4 names and bindings are unchanged
+
+#### Scenario: Empty name fallback
+- **WHEN** the player clears a slot name
+- **THEN** a sensible default name is restored and saved

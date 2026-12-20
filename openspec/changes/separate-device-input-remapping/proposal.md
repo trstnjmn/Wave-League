@@ -10,6 +10,7 @@ Input remapping currently captures only keyboard keycodes into one flat dictiona
 - Capture keyboard keys, mouse buttons (left, right, wheel/middle) and joypad buttons/axes, with clear per-device and per-slot labeling.
 - Apply keyboard/mouse bindings to `InputMap`; make slots 2–4 read their own per-slot controller bindings instead of hardcoded button/axis constants in `JetSki._gather_assigned_gamepad_controls()`.
 - Warn about a binding already used by another action in the same profile but still apply it (both actions react).
+- Let the player name each slot and persist it as a player profile (name plus controller bindings).
 - Keep the remap panel fully operable with a gamepad (classic console navigation rule) and fix the invalid `event.set_input_as_handled()` calls.
 - Remove the "Lokale Spieler" count control from the Controls tab; player count stays configurable in the multiplayer setup screen.
 - Add smoke checks for independent profiles, per-slot controller use, capture, warning, migration and the removed control.

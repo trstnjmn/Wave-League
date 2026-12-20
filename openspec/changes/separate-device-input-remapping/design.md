@@ -17,6 +17,7 @@ See `proposal.md` for motivation. `MatchSettings.input_bindings` is one dictiona
 3. **Unified capture**: keyboard `physical_keycode`, mouse `button_index` (left, right, wheel/middle) and joypad `button_index`/axis with direction are stored as a typed descriptor so labels can be rendered per device.
 4. **Application**: keyboard/mouse events go into `InputMap` without erasing `ui_accept`/`ui_cancel` or gamepad events; per-slot controller bindings replace the hardcoded constants in `JetSki._gather_assigned_gamepad_controls()` via injected settings.
 5. **Conflict policy**: warn but apply — both actions react to the same input, as chosen by the user. No silent swap.
+6. **Player profiles**: each slot stores a custom name (max 24 characters) alongside its controller map; the remap UI offers an editable name field and shows the name in the slot selector. Empty names fall back to "Spieler N".
 6. **Remap UI**: device section plus P1–P4 slot selector (open question: slot labels vs. device names), localized "press input" prompt, per-profile reset. Use `get_viewport().set_input_as_handled()`; B/Esc cancels capture before the screen's back action.
 7. **Remove the "Lokale Spieler" row** from Controls; `MultiplayerSetup` stays the single player-count UI. Storage key is untouched.
 

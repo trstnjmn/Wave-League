@@ -28,7 +28,6 @@ var _auto_updates: CheckButton
 var _radar_visible: CheckButton
 var _check_updates_button: Button
 var _ball_cam: CheckButton
-var _local_players: OptionButton
 var _fill_bots: CheckButton
 var _reduce_motion: CheckButton
 var _ui_sound: CheckButton
@@ -186,8 +185,6 @@ func _refresh_option_items() -> void:
 	_set_items(_mercy, MERCY_KEYS)
 	_set_items(_quality, QUALITY_KEYS)
 	_set_items(_language, LANGUAGE_KEYS)
-	for index: int in range(3):
-		_local_players.set_item_text(index, WlI18n.t("options.local_players_option") % (index + 2))
 
 
 func _set_items(button: OptionButton, keys: Array[String]) -> void:
@@ -311,14 +308,6 @@ func _ready() -> void:
 	_ball_cam.toggled.connect(_on_ball_cam_toggled)
 	_add_to_tab(2, _ball_cam)
 
-	_local_players = OptionButton.new()
-	_local_players.name = "LocalPlayersOption"
-	_local_players.custom_minimum_size = Vector2(180.0, 0.0)
-	for count: int in [2, 3, 4]:
-		_local_players.add_item(WlI18n.t("options.local_players_option") % count)
-	_local_players.item_selected.connect(_on_local_players_selected)
-	_add_to_tab(3, _make_row("options.local_players", _local_players, WlIcons.Icon.INPUT))
-
 	_fill_bots = CheckButton.new()
 	_fill_bots.name = "FillBots"
 	_track_button(_fill_bots, "options.fill_bots_check")
@@ -424,7 +413,6 @@ func _refresh() -> void:
 	_time_option.select(_settings.time_of_day)
 	_weather_option.select(_settings.weather)
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
-	_local_players.select(clampi(_settings.local_players - 2, 0, 2))
 	_fill_bots.set_pressed_no_signal(_settings.fill_bots)
 	_reduce_motion.set_pressed_no_signal(_settings.reduce_motion)
 	_ui_sound.set_pressed_no_signal(_settings.ui_sound_enabled)
@@ -566,12 +554,6 @@ func _on_ball_cam_toggled(enabled: bool) -> void:
 		return
 	_settings.set_ball_cam_default(enabled)
 	_settings.apply_all(get_viewport().get_camera_3d() as MatchCamera)
-
-
-func _on_local_players_selected(index: int) -> void:
-	if _settings == null:
-		return
-	_settings.set_local_players(index + 2)
 
 
 func _on_fill_bots_toggled(enabled: bool) -> void:
