@@ -92,3 +92,18 @@ The ship MUST ride high enough that its stern stays above the water and MUST fol
 #### Scenario: Tilt follows the model's forward axis
 - **WHEN** the authored model is loaded with its bow rotated to Godot forward
 - **THEN** the wave tilt is compensated so it does not invert against the travel direction
+
+### Requirement: Dolphin ball strikes
+A dolphin strike MUST apply an impulse to the ball through the existing ball physics without teleporting it or directly awarding a goal.
+
+#### Scenario: Ball is knocked away
+- **WHEN** the dolphin strikes the ball
+- **THEN** the ball's velocity changes by an impulse in a random horizontal direction across the pitch, with a small upward component
+
+#### Scenario: No teleport or score shortcut
+- **WHEN** a dolphin strike occurs
+- **THEN** the ball's position is not set directly and no goal is signalled by the strike itself
+
+#### Scenario: Strikes respect cooldown
+- **WHEN** the dolphin contacts the ball repeatedly in quick succession
+- **THEN** only 2–3 strikes are counted for the event
