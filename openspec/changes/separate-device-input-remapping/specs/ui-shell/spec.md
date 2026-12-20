@@ -3,19 +3,19 @@
 ## ADDED Requirements
 
 ### Requirement: Device-specific remapping UI
-The Controls tab MUST let the player remap gameplay actions independently for keyboard/mouse and for controller, using the classic capture flow.
+The Controls tab MUST let the player remap gameplay actions for the keyboard/mouse profile and for each of the four controller slots independently, using the classic capture flow.
 
 #### Scenario: Keyboard and mouse capture
-- **WHEN** the player starts capturing an action in the keyboard/mouse profile and presses a key or mouse button
-- **THEN** that input is stored as the action's keyboard/mouse binding and the visible label updates
+- **WHEN** the player starts capturing an action in the keyboard/mouse profile and presses a key, left/right mouse button or the wheel
+- **THEN** that input is stored as the keyboard/mouse binding and the visible label updates
 
-#### Scenario: Controller capture
-- **WHEN** the player starts capturing an action in the controller profile and presses a joypad button or moves an axis
-- **THEN** that input is stored as the action's controller binding without changing the keyboard/mouse binding
+#### Scenario: Controller slot capture
+- **WHEN** the player selects controller slot P3, starts capture and presses a joypad button or moves an axis
+- **THEN** that input is stored only in slot 3's profile and the other slots are unchanged
 
-#### Scenario: Conflict feedback
+#### Scenario: Conflict warning
 - **WHEN** an input is already assigned to another action in the same profile
-- **THEN** the player is told about the conflict and the binding is not silently duplicated
+- **THEN** a localized warning is shown and the binding is still applied so both actions react
 
 #### Scenario: Classic gamepad operation
 - **WHEN** the remap panel is used with a gamepad
