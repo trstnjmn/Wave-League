@@ -16,7 +16,6 @@ var _warning: Label
 
 
 func _ready() -> void:
-	MenuNavigation.register(self, Callable(self, "_on_back_pressed"))
 	layer = 24
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()

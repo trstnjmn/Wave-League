@@ -10,19 +10,12 @@
 
 ## 1. Identität
 
-**„Mitte 90er Arcade-Tropen + technisches Daten-HUD."**
+**„90er-Low-Poly-Tropen + technisches Blaupausen-HUD."**
 
-Für **alle Menüs und UI-Oberflächen** gilt der Wave-Race-64-inspirierte Arcade-Look:
-Sonnenuntergangs-Gradient (Lila → Magenta → Türkis), gestreifte Sonne, Palm-
-Silhouetten, Schachbrettband, CRT-Scanlines, dicke abgeschrägte Buttons mit
-hartem Schlagschatten und Hot-Pink/Gelb als Fokus- und Aktionsfarben. Kein
-Jahreszahl-Sticker. Blueprint-Geometrie bleibt nur für **Datenreadouts** (Radar,
-Boost-Gauge, Timer) erhalten.
-
-Die Präsentation benutzt für diese Readouts weiterhin Grafiken wie technische
-Zeichnungen: feines Koordinatenraster, Crosshairs, Leuchtfarben an Kanten und
-Datenbänder, die von einem Zustand zum nächsten fließen — als
-**Informationshierarchie**, nicht als Dekoration:
+Die Präsentation benutzt Grafiken wie technische Zeichnungen: dunkler Nachthimmel,
+feines Koordinatenraster, Crosshairs, abgeschrägte Panels, Leuchtfarben an Kanten
+und Datenbänder, die von einem Zustand zum nächsten fließen. Genau das übernehmen
+wir — nicht als Dekoration, sondern als **Informationshierarchie**:
 
 | Farbe | Bedeutung | Verwendung |
 |---|---|---|
@@ -34,12 +27,6 @@ Datenbänder, die von einem Zustand zum nächsten fließen — als
 | grau `#8FB8C9` | Sekundärtext | Labels, deaktivierte Elemente |
 
 Blau/Orange ist colorblind-sicher. Gelb immer nur auf dunklem Grund.
-
-Zusätzliche Arcade-Farben für Menüs/UI (in `WlPalette` zu ergänzen):
-Hot-Pink `#FF3D9A` (Fokus/Aktion), Pastell-Cyan `#7FE9FF` (Button-Kanten),
-Sonnen-Gelb `#FFF07A` (Titel/Glow), Violett `#3B1D6E` (Himmel). Diese Farben
-gelten für alle Menüs und Overlays; Radar, Boost-Gauge und Timer behalten ihre
-bisherige Blueprint-Kodierung.
 
 ---
 

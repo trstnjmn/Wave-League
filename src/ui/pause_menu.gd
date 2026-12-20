@@ -25,7 +25,6 @@ var _title_label: Label
 
 
 func _ready() -> void:
-	MenuNavigation.register(self, Callable(self, "toggle"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 30
 	_ensure_pause_start_action()
@@ -123,7 +122,6 @@ func _build_ui() -> void:
 
 	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.arcade = true
 	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -13,9 +13,6 @@ extends StyleBox
 @export var inner_line: bool = true
 @export var crosshairs: bool = false
 @export var glow: bool = true
-@export var arcade: bool = false
-@export var fill_secondary: Color = WlPalette.PASTEL_CYAN
-@export var shadow_color: Color = WlPalette.BLACK
 @export var padding: float = 20.0:
 	set(value):
 		padding = maxf(0.0, value)
@@ -48,26 +45,6 @@ static func bevel_points(rect: Rect2, cut: float) -> PackedVector2Array:
 	return points
 
 
-## Abgerundetes Rechteck mit mehreren Segmenten pro Ecke (90er-Plastik-Look).
-static func rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:
-	var r: float = clampf(radius, 2.0, minf(rect.size.x, rect.size.y) * 0.5)
-	var points: PackedVector2Array = PackedVector2Array()
-	var corners: Array[Vector2] = [
-		Vector2(rect.position.x + rect.size.x - r, rect.position.y + r),
-		Vector2(rect.position.x + rect.size.x - r, rect.position.y + rect.size.y - r),
-		Vector2(rect.position.x + r, rect.position.y + rect.size.y - r),
-		Vector2(rect.position.x + r, rect.position.y + r)
-	]
-	var start_angles: Array[float] = [-PI * 0.5, 0.0, PI * 0.5, PI]
-	for index: int in range(corners.size()):
-		var center: Vector2 = corners[index]
-		var start: float = start_angles[index]
-		for step: int in range(7):
-			var angle: float = start + float(step) * (PI * 0.5) / 6.0
-			points.append(center + Vector2(cos(angle), sin(angle)) * r)
-	return points
-
-
 static func closed(points: PackedVector2Array) -> PackedVector2Array:
 	var result: PackedVector2Array = points.duplicate()
 	if result.size() > 0:
@@ -84,9 +61,6 @@ static func colors(count: int, color: Color) -> PackedColorArray:
 
 func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	if rect.size.x <= 2.0 or rect.size.y <= 2.0:
-		return
-	if arcade:
-		_draw_arcade(to_canvas_item, rect)
 		return
 
 	var r: Rect2 = rect.grow(-0.5)
@@ -121,39 +95,6 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 
 	if crosshairs:
 		_draw_crosshairs(to_canvas_item, r)
-
-
-## Chunkiger 90er-Arcade-Rahmen: harter Schlagschatten, Verlaufsfuellung,
-## dicke Akzentkante und eine weisse Innenkante oben.
-func _draw_arcade(item: RID, rect: Rect2) -> void:
-	var shadow: Rect2 = Rect2(
-		rect.position + Vector2(0.0, 4.0),
-		Vector2(rect.size.x, maxf(rect.size.y - 4.0, 2.0))
-	)
-	RenderingServer.canvas_item_add_rect(item, shadow, shadow_color)
-	var r: Rect2 = rect.grow(-1.0)
-	var points: PackedVector2Array = rounded_points(r, 14.0)
-	var vertex_colors: PackedColorArray = PackedColorArray()
-	for index: int in range(points.size()):
-		var top: bool = index < 7 or index >= points.size() - 7
-		vertex_colors.append(fill_secondary if top else fill_color)
-	RenderingServer.canvas_item_add_polygon(item, points, vertex_colors)
-	if glow:
-		RenderingServer.canvas_item_add_polyline(
-			item, closed(points),
-			colors(points.size() + 1, WlPalette.alpha(accent, 0.25)),
-			border_width * 2.5, true
-		)
-	RenderingServer.canvas_item_add_polyline(
-		item, closed(points), colors(points.size() + 1, accent), border_width, true
-	)
-	var highlight_from: Vector2 = r.position + Vector2(18.0, 4.0)
-	var highlight_to: Vector2 = Vector2(r.end.x - 18.0, r.position.y + 4.0)
-	if highlight_to.x > highlight_from.x:
-		RenderingServer.canvas_item_add_line(
-			item, highlight_from, highlight_to,
-			Color(1.0, 1.0, 1.0, 0.45), 2.0, true
-		)
 
 
 func _draw_crosshairs(item: RID, r: Rect2) -> void:

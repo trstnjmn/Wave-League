@@ -43,19 +43,6 @@ func _init() -> void:
 func _apply() -> void:
 	if _style == null:
 		return
-	if UiStyle.is_arcade():
-		_style.arcade = true
-		_style.bevel = 14.0
-		_style.border_width = 3.0
-		_style.accent = WlPalette.SUN_YELLOW
-		_style.fill_secondary = WlPalette.SKY_PURPLE
-		_style.shadow_color = WlPalette.BLACK
-		_style.padding = padding
-		_style.inner_line = false
-		_style.crosshairs = false
-		queue_redraw()
-		return
-	_style.arcade = false
 	_style.accent = accent
 	_style.fill_color = fill_color
 	_style.bevel = bevel

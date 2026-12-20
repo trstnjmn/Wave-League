@@ -26,7 +26,6 @@ func _init() -> void:
 	await _test_radar_settings()
 	await _test_input_profiles()
 	await _test_bot_difficulty()
-	await _test_menu_arcade()
 	await _test_options_tabs()
 	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
@@ -313,14 +312,11 @@ func _test_bot_difficulty() -> void:
 	root.add_child(menu)
 	await process_frame
 	menu.setup(settings)
-	var segments: Array = menu.get("_difficulty_buttons") as Array
-	_check(segments.size() == 3, "bot tiers: setup exposes three levels")
-	if segments.size() == 3:
+	var picker: OptionButton = menu.get("_difficulty_picker") as OptionButton
+	_check(picker != null and picker.item_count == 3, "bot tiers: setup exposes three levels")
+	if picker != null:
 		menu.call("_on_mode_selected", MatchManager.Mode.ONE_V_ONE)
-		_check(
-			(segments[2] as WlButton).selected,
-			"bot tiers: mode switch loads its tier"
-		)
+		_check(picker.selected == 2, "bot tiers: mode switch loads its tier")
 		menu.call("_on_difficulty_selected", 1)
 		_check(
 			settings.get_difficulty(MatchManager.Mode.ONE_V_ONE) == 1,
@@ -328,98 +324,6 @@ func _test_bot_difficulty() -> void:
 		)
 	for node: Node in [bot, menu]:
 		node.queue_free()
-	await process_frame
-
-
-## Einheitliche 90er-Arcade-Optik und Navigation in allen Menüs.
-func _test_menu_arcade() -> void:
-	_check(UiStyle.is_arcade(), "menu style: arcade UI is the shared default")
-	var button: WlButton = WlButton.new()
-	root.add_child(button)
-	await process_frame
-	var style: WlFrameStyle = button.get_theme_stylebox("normal") as WlFrameStyle
-	_check(
-		style != null and style.arcade and is_equal_approx(style.border_width, 3.0),
-		"menu style: buttons use chunky arcade frames"
-	)
-	_check(
-		style != null and style.fill_secondary != style.fill_color,
-		"menu style: arcade frames use a gradient fill"
-	)
-	_check(
-		WlFrameStyle.rounded_points(Rect2(0.0, 0.0, 100.0, 40.0), 14.0).size() == 28,
-		"menu style: arcade corners are rounded, not octagonal"
-	)
-	var selected_button: WlButton = WlButton.new()
-	selected_button.selected = true
-	root.add_child(selected_button)
-	await process_frame
-	var selected_style: WlFrameStyle = selected_button.get_theme_stylebox("normal") as WlFrameStyle
-	_check(
-		selected_style != null and selected_style.fill_secondary == WlPalette.HOT_PINK,
-		"menu style: selected cards use hot pink"
-	)
-	selected_button.queue_free()
-	var panel: WlPanel = WlPanel.new()
-	root.add_child(panel)
-	await process_frame
-	var panel_style: WlFrameStyle = panel.get_theme_stylebox("panel") as WlFrameStyle
-	_check(panel_style != null and panel_style.arcade, "menu style: panels share the arcade frame")
-
-	var menus: Array[Node] = [
-		MainMenu.new(), OptionsScreen.new(), PauseMenu.new(),
-		WatercraftSelect.new(), MatchResults.new()
-	]
-	var menu_labels: Array[String] = [
-		"MainMenu", "OptionsScreen", "PauseMenu", "WatercraftSelect", "MatchResults"
-	]
-	for index: int in range(menus.size()):
-		menus[index].name = menu_labels[index]
-	for menu: Node in menus:
-		root.add_child(menu)
-	await process_frame
-	var main_menu: Node = menus[0]
-	var segments: Array = main_menu.get("_difficulty_buttons") as Array
-	_check(segments.size() == 3, "menu style: difficulty uses three arcade segments")
-	var labels: Array[Node] = main_menu.find_children("*", "Label", true, false)
-	var title_ok: bool = false
-	var year_sticker: bool = false
-	for label: Node in labels:
-		var text_label: Label = label as Label
-		if text_label == null:
-			continue
-		if text_label.text == "WAVE LEAGUE":
-			title_ok = text_label.get_theme_color("font_color") == WlPalette.SUN_YELLOW
-		if text_label.text.contains("1996"):
-			year_sticker = true
-	_check(title_ok, "menu style: title is yellow with arcade outline")
-	_check(not year_sticker, "menu style: no 1996 sticker")
-	for menu: Node in menus:
-		var backdrops: Array[Node] = menu.find_children(
-			"*", "BlueprintBackdrop", true, false
-		)
-		var has_arcade_backdrop: bool = false
-		for backdrop: Node in backdrops:
-			if bool(backdrop.get("arcade")):
-				has_arcade_backdrop = true
-		_check(
-			has_arcade_backdrop,
-			"menu style: " + menu.name + " uses the arcade backdrop"
-		)
-		_check(
-			MenuNavigation.has_target(menu),
-			"menu navigation: " + menu.name + " has a back target"
-		)
-		MenuNavigation.release_focus(menu)
-		var owner: Control = root.gui_get_focus_owner()
-		_check(
-			owner == null or not menu.is_ancestor_of(owner),
-			"menu navigation: " + menu.name + " releases hidden focus"
-		)
-	for menu: Node in menus:
-		menu.queue_free()
-	button.queue_free()
-	panel.queue_free()
 	await process_frame
 
 

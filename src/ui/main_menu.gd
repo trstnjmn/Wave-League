@@ -21,7 +21,7 @@ var _settings: MatchSettings
 var _panel: WlPanel
 var _content: VBoxContainer
 var _mode_select: ModeSelect
-var _difficulty_buttons: Array[WlButton] = []
+var _difficulty_picker: OptionButton
 var _difficulty_label: Label
 var _resume_button: Button
 var _options_button: Button
@@ -29,7 +29,6 @@ var _quit_button: Button
 
 
 func _ready() -> void:
-	MenuNavigation.register(self, Callable(self, "_no_back"))
 	layer = 20
 	_build_ui()
 	visible = false
@@ -40,7 +39,8 @@ func setup(settings: MatchSettings) -> void:
 	if not is_node_ready():
 		await ready
 	_mode_select.select(clampi(settings.mode, 0, ModeSelect.LABEL_KEYS.size() - 1))
-	_refresh_difficulty_buttons()
+	if _difficulty_picker != null:
+		_difficulty_picker.select(clampi(settings.get_difficulty(settings.mode), 0, 2))
 
 
 func _process(_delta: float) -> void:
@@ -88,7 +88,6 @@ func _build_ui() -> void:
 
 	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.arcade = true
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)
@@ -119,11 +118,6 @@ func _build_ui() -> void:
 
 	var title: Label = _make_label(TITLE_TEXT, 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if UiStyle.is_arcade():
-		title.add_theme_color_override("font_color", WlPalette.SUN_YELLOW)
-		title.add_theme_color_override("font_outline_color", WlPalette.HOT_PINK)
-		title.add_theme_constant_override("outline_size", 3)
-		title.add_theme_color_override("font_shadow_color", WlPalette.SKY_PURPLE)
 	_content.add_child(title)
 
 	_mode_select = ModeSelect.new()
@@ -141,18 +135,13 @@ func _build_ui() -> void:
 	_difficulty_label.add_theme_color_override("font_color", WlPalette.TEXT)
 	_difficulty_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	difficulty_row.add_child(_difficulty_label)
-	var segments: HBoxContainer = HBoxContainer.new()
-	segments.name = "DifficultySegments"
-	segments.add_theme_constant_override("separation", 4)
-	for index: int in range(DIFFICULTY_KEYS.size()):
-		var segment: WlButton = WlButton.new()
-		segment.name = "Difficulty%d" % index
-		segment.text = WlI18n.t(DIFFICULTY_KEYS[index])
-		segment.custom_minimum_size = Vector2(96.0, 34.0)
-		segment.pressed.connect(_on_difficulty_selected.bind(index))
-		segments.add_child(segment)
-		_difficulty_buttons.append(segment)
-	difficulty_row.add_child(segments)
+	_difficulty_picker = OptionButton.new()
+	_difficulty_picker.name = "DifficultyPicker"
+	_difficulty_picker.custom_minimum_size = Vector2(180.0, 0.0)
+	for key: String in DIFFICULTY_KEYS:
+		_difficulty_picker.add_item(WlI18n.t(key))
+	_difficulty_picker.item_selected.connect(_on_difficulty_selected)
+	difficulty_row.add_child(_difficulty_picker)
 	_content.add_child(difficulty_row)
 
 	_resume_button = _make_button(WlI18n.t("menu.resume"), &"ResumeButton")
@@ -178,8 +167,9 @@ func refresh_localization() -> void:
 	_mode_select.refresh_localization()
 	if _difficulty_label != null:
 		_difficulty_label.text = WlI18n.t("menu.difficulty")
-	for index: int in range(_difficulty_buttons.size()):
-		_difficulty_buttons[index].text = WlI18n.t(DIFFICULTY_KEYS[index])
+	if _difficulty_picker != null:
+		for index: int in range(DIFFICULTY_KEYS.size()):
+			_difficulty_picker.set_item_text(index, WlI18n.t(DIFFICULTY_KEYS[index]))
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
@@ -202,11 +192,6 @@ func _make_label(text: String, font_size: int) -> Label:
 	return label
 
 
-## Hauptmenü ist die Wurzel: Back ist hier bewusst ein No-op.
-func _no_back() -> void:
-	pass
-
-
 func _on_mode_selected(index: int) -> void:
 	if index == 2:
 		# Mehrspieler braucht das Setup, weil es die Auswahl-Slots bestimmt.
@@ -214,25 +199,17 @@ func _on_mode_selected(index: int) -> void:
 		return
 	if _settings != null:
 		_settings.set_mode(index)
-		_refresh_difficulty_buttons()
+		if _difficulty_picker != null:
+			_difficulty_picker.select(clampi(_settings.get_difficulty(index), 0, 2))
 	var audio: AudioManager = AudioManager.instance
 	if audio != null:
 		audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
 	start_requested.emit()
 
 
-func _refresh_difficulty_buttons() -> void:
-	if _settings == null:
-		return
-	var active: int = _settings.get_difficulty(_settings.mode)
-	for index: int in range(_difficulty_buttons.size()):
-		_difficulty_buttons[index].selected = index == active
-
-
 func _on_difficulty_selected(index: int) -> void:
 	if _settings != null:
 		_settings.set_difficulty(_settings.mode, index)
-		_refresh_difficulty_buttons()
 
 
 func _on_resume_pressed() -> void:

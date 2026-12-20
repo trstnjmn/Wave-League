@@ -18,7 +18,6 @@ var _title_label: Label
 
 
 func _ready() -> void:
-	MenuNavigation.register(self, Callable(self, "_emit_back"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 35
 	_build()
@@ -83,11 +82,6 @@ func _close_via_cancel() -> void:
 	if not visible:
 		return
 	hide_options()
-	MenuNavigation.release_focus(self)
-	MenuNavigation.back(self)
-
-
-func _emit_back() -> void:
 	back_requested.emit()
 
 
@@ -101,7 +95,6 @@ func _build() -> void:
 
 	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.arcade = true
 	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
