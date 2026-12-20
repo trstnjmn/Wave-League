@@ -29,6 +29,7 @@ var _quit_button: Button
 
 
 func _ready() -> void:
+	MenuNavigation.register(self, Callable(self, "_no_back"))
 	layer = 20
 	_build_ui()
 	visible = false
@@ -88,6 +89,7 @@ func _build_ui() -> void:
 
 	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
+	backdrop.arcade = true
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)
@@ -190,6 +192,11 @@ func _make_label(text: String, font_size: int) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", WlPalette.TEXT)
 	return label
+
+
+## Hauptmenü ist die Wurzel: Back ist hier bewusst ein No-op.
+func _no_back() -> void:
+	pass
 
 
 func _on_mode_selected(index: int) -> void:

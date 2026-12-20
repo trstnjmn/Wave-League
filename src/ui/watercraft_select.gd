@@ -36,6 +36,7 @@ var _completion_emitted: bool = false
 
 
 func _ready() -> void:
+	MenuNavigation.register(self, Callable(self, "_on_back_pressed"))
 	layer = 26
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_shell()
@@ -109,6 +110,7 @@ func _build_shell() -> void:
 
 	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
+	backdrop.arcade = true
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)

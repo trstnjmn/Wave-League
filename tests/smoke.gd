@@ -26,6 +26,7 @@ func _init() -> void:
 	await _test_radar_settings()
 	await _test_input_profiles()
 	await _test_bot_difficulty()
+	await _test_menu_arcade()
 	await _test_options_tabs()
 	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
@@ -324,6 +325,68 @@ func _test_bot_difficulty() -> void:
 		)
 	for node: Node in [bot, menu]:
 		node.queue_free()
+	await process_frame
+
+
+## Einheitliche 90er-Arcade-Optik und Navigation in allen Menüs.
+func _test_menu_arcade() -> void:
+	_check(UiStyle.is_arcade(), "menu style: arcade UI is the shared default")
+	var button: WlButton = WlButton.new()
+	root.add_child(button)
+	await process_frame
+	var style: WlFrameStyle = button.get_theme_stylebox("normal") as WlFrameStyle
+	_check(
+		style != null and style.arcade and is_equal_approx(style.border_width, 3.0),
+		"menu style: buttons use chunky arcade frames"
+	)
+	_check(
+		style != null and style.fill_secondary != style.fill_color,
+		"menu style: arcade frames use a gradient fill"
+	)
+	var panel: WlPanel = WlPanel.new()
+	root.add_child(panel)
+	await process_frame
+	var panel_style: WlFrameStyle = panel.get_theme_stylebox("panel") as WlFrameStyle
+	_check(panel_style != null and panel_style.arcade, "menu style: panels share the arcade frame")
+
+	var menus: Array[Node] = [
+		MainMenu.new(), OptionsScreen.new(), PauseMenu.new(),
+		WatercraftSelect.new(), MatchResults.new()
+	]
+	var menu_labels: Array[String] = [
+		"MainMenu", "OptionsScreen", "PauseMenu", "WatercraftSelect", "MatchResults"
+	]
+	for index: int in range(menus.size()):
+		menus[index].name = menu_labels[index]
+	for menu: Node in menus:
+		root.add_child(menu)
+	await process_frame
+	for menu: Node in menus:
+		var backdrops: Array[Node] = menu.find_children(
+			"*", "BlueprintBackdrop", true, false
+		)
+		var has_arcade_backdrop: bool = false
+		for backdrop: Node in backdrops:
+			if bool(backdrop.get("arcade")):
+				has_arcade_backdrop = true
+		_check(
+			has_arcade_backdrop,
+			"menu style: " + menu.name + " uses the arcade backdrop"
+		)
+		_check(
+			MenuNavigation.has_target(menu),
+			"menu navigation: " + menu.name + " has a back target"
+		)
+		MenuNavigation.release_focus(menu)
+		var owner: Control = root.gui_get_focus_owner()
+		_check(
+			owner == null or not menu.is_ancestor_of(owner),
+			"menu navigation: " + menu.name + " releases hidden focus"
+		)
+	for menu: Node in menus:
+		menu.queue_free()
+	button.queue_free()
+	panel.queue_free()
 	await process_frame
 
 

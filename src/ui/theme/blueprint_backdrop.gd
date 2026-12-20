@@ -19,6 +19,11 @@ extends Control
 	set(new_value):
 		wave_amplitude = maxf(0.0, new_value)
 		queue_redraw()
+## Mitte-90er Wave-Race-64-Variante (alle Menüs), statt Blaupausenraster.
+@export var arcade: bool = false:
+	set(new_value):
+		arcade = new_value
+		queue_redraw()
 @export var show_waves: bool = true:
 	set(new_value):
 		show_waves = new_value
@@ -45,6 +50,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var s: Vector2 = size
 	if s.x <= 0.0 or s.y <= 0.0:
+		return
+	if arcade:
+		_draw_arcade(s)
 		return
 
 	draw_rect(Rect2(Vector2.ZERO, s), WlPalette.NAVY)
@@ -73,6 +81,64 @@ func _draw() -> void:
 				points.append(Vector2(px, py))
 				i += 1
 			draw_polyline(points, WlPalette.alpha(WlPalette.CYAN, 0.16 - row * 0.035), 1.5, true)
+
+
+## Sonnenuntergang, gestreifte Sonne, Palmen, Wellen und CRT-Scanlines.
+func _draw_arcade(s: Vector2) -> void:
+	var bands: Array[Color] = [
+		WlPalette.SKY_PURPLE, Color(0.55, 0.16, 0.55),
+		WlPalette.HOT_PINK, Color(0.11, 0.65, 0.72), Color(0.04, 0.43, 0.55)
+	]
+	var band_h: float = s.y / float(bands.size())
+	for index: int in range(bands.size()):
+		draw_rect(
+			Rect2(0.0, float(index) * band_h, s.x, band_h + 1.0), bands[index]
+		)
+	var radius: float = minf(s.x, s.y) * 0.16
+	var sun_center: Vector2 = Vector2(s.x * 0.78, s.y * 0.17)
+	draw_circle(sun_center, radius, WlPalette.SUN_YELLOW)
+	var stripe_y: float = sun_center.y + radius * 0.15
+	while stripe_y < sun_center.y + radius:
+		var half_width: float = sqrt(maxf(radius * radius - pow(stripe_y - sun_center.y, 2.0), 0.0))
+		draw_rect(
+			Rect2(sun_center.x - half_width, stripe_y, half_width * 2.0, radius * 0.09),
+			WlPalette.HOT_PINK
+		)
+		stripe_y += radius * 0.18
+
+	if show_waves:
+		for row: int in range(3):
+			var points: PackedVector2Array = PackedVector2Array()
+			var base_y: float = s.y * (0.62 + row * 0.11)
+			var index: int = 0
+			while index <= 32:
+				var px: float = s.x * float(index) / 32.0
+				var py: float = base_y + sin(px * 0.012 + _time * 2.0 + float(row)) * 12.0
+				points.append(Vector2(px, py))
+				index += 1
+			points.append(Vector2(s.x, s.y))
+			points.append(Vector2(0.0, s.y))
+			var water_color: Color = Color(0.06, 0.45, 0.57).lerp(
+				Color(0.37, 0.84, 0.82), float(row) / 3.0
+			)
+			draw_colored_polygon(points, water_color)
+
+	var checker_size: float = 16.0
+	var checker_y: float = s.y - checker_size
+	var index_x: int = 0
+	while index_x * checker_size < s.x:
+		if index_x % 2 == 0:
+			draw_rect(
+				Rect2(float(index_x) * checker_size, checker_y, checker_size, checker_size),
+				Color(1.0, 1.0, 1.0, 0.18)
+			)
+		index_x += 1
+
+	if motion_enabled and animate:
+		var y: float = 0.0
+		while y < s.y:
+			draw_line(Vector2(0.0, y), Vector2(s.x, y), Color(0.0, 0.0, 0.0, 0.12), 1.0, true)
+			y += 3.0
 
 
 func _draw_crosshairs(s: Vector2) -> void:

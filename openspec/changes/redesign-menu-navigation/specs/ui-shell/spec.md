@@ -19,16 +19,20 @@ All menus MUST use the same accept and back actions, the same focus highlighting
 - **WHEN** focus moves between controls in any menu
 - **THEN** the same highlight treatment is used and the focused control is visible
 
-### Requirement: Arcade color direction
-Menu highlights, selection states and headers MUST use the documented Wave Race 64 arcade accent palette while blueprint grid and line work remain visible.
+### Requirement: Mid-90s arcade UI
+All menus and UI surfaces MUST use the shared mid-1990s Wave Race 64 arcade theme: sunset backdrop, chunky beveled panels/buttons with hard shadows, hot pink and yellow accents and CRT scanlines. Data readouts such as the radar and boost gauge keep their blueprint geometry.
 
-#### Scenario: Focus highlight uses accent color
+#### Scenario: Focus highlight uses arcade accent
 - **WHEN** a control receives focus in any menu
-- **THEN** its highlight uses a saturated cyan, orange or sunset accent from the documented palette
+- **THEN** it uses the chunky hot-pink/yellow focus treatment from the shared theme
 
-#### Scenario: Blueprint foundation preserved
-- **WHEN** a menu is rendered with the arcade accents
-- **THEN** blueprint grid, frame and line-work styles are still present
+#### Scenario: Shared styling everywhere
+- **WHEN** any menu or overlay is shown
+- **THEN** it inherits the same arcade theme components without per-screen style copies
+
+#### Scenario: No year sticker
+- **WHEN** the main menu is shown
+- **THEN** no "1996" sticker or equivalent year badge is visible
 
 ### Requirement: Predictable menu transitions
 Transitions between menus MUST be visually consistent and MUST NOT leave two menus visible or input-active at once.

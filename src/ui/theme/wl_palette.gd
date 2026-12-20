@@ -28,6 +28,13 @@ const ORANGE_SOFT: Color = Color("#FFB173")
 const ORANGE_DIM: Color = Color(1.0, 0.541, 0.239, 0.42)
 const ORANGE_GLOW: Color = Color(1.0, 0.541, 0.239, 0.16)
 
+# --- Arcade (Mitte 90er, alle Menues/UI) --------------------------------------
+const HOT_PINK: Color = Color("#FF3D9A")
+const HOT_PINK_DIM: Color = Color(1.0, 0.239, 0.604, 0.42)
+const PASTEL_CYAN: Color = Color("#7FE9FF")
+const SUN_YELLOW: Color = Color("#FFF07A")
+const SKY_PURPLE: Color = Color("#3B1D6E")
+
 # --- Highlight: Gelb ----------------------------------------------------------
 const YELLOW: Color = Color("#FFD84D")
 const YELLOW_DIM: Color = Color(1.0, 0.847, 0.302, 0.36)

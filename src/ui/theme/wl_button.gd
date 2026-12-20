@@ -69,6 +69,9 @@ func _make_style() -> WlFrameStyle:
 func _apply() -> void:
 	if _normal == null:
 		return
+	if UiStyle.is_arcade():
+		_apply_arcade()
+		return
 
 	if selected:
 		_configure(_normal, WlPalette.alpha(accent, 0.18), accent, 2.0, bevel, padding, true)
@@ -80,6 +83,43 @@ func _apply() -> void:
 	_configure(_disabled, WlPalette.alpha(WlPalette.NAVY_PANEL, 0.7), WlPalette.TEXT_MUTED, 1.0, bevel, padding, false)
 
 	queue_redraw()
+
+
+## Mid-90s Arcade: dicker Rahmen, Verlauf, harter Schatten, Pink/Gelb-Fokus.
+func _apply_arcade() -> void:
+	var styles: Array[WlFrameStyle] = [_normal, _hover, _pressed, _focus, _disabled]
+	for style: WlFrameStyle in styles:
+		style.arcade = true
+		style.bevel = 14.0
+		style.border_width = 3.0
+		style.inner_line = false
+		style.crosshairs = false
+		style.glow = true
+		style.shadow_color = WlPalette.BLACK
+
+	_configure(_normal, _arcade_fill(false), WlPalette.PASTEL_CYAN, 3.0, 14.0, padding, true)
+	_normal.fill_secondary = WlPalette.PASTEL_CYAN
+	_configure(_hover, Color(0.37, 0.73, 0.94), WlPalette.SUN_YELLOW, 3.0, 14.0, padding, true)
+	_hover.fill_secondary = WlPalette.WHITE
+	_configure(_pressed, WlPalette.ORANGE_DIM, WlPalette.ORANGE, 3.0, 14.0, padding, false)
+	_pressed.fill_secondary = WlPalette.ORANGE_SOFT
+	_configure(_focus, Color(0.55, 0.09, 0.36), WlPalette.SUN_YELLOW, 3.0, 14.0, padding, true)
+	_focus.fill_secondary = WlPalette.HOT_PINK
+	_configure(_disabled, Color(0.10, 0.20, 0.32), WlPalette.TEXT_MUTED, 3.0, 14.0, padding, false)
+	_disabled.fill_secondary = WlPalette.TEXT_MUTED
+
+	add_theme_color_override("font_color", WlPalette.WHITE)
+	add_theme_color_override("font_hover_color", WlPalette.SUN_YELLOW)
+	add_theme_color_override("font_pressed_color", WlPalette.SUN_YELLOW)
+	add_theme_color_override("font_focus_color", WlPalette.SUN_YELLOW)
+	add_theme_color_override("font_disabled_color", WlPalette.TEXT_MUTED)
+	queue_redraw()
+
+
+func _arcade_fill(selected: bool) -> Color:
+	if selected or self.selected:
+		return Color(0.16, 0.68, 0.90)
+	return Color(0.09, 0.42, 0.66)
 
 
 func _configure(

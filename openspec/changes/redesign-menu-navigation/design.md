@@ -6,7 +6,7 @@ See `proposal.md` for motivation. Menus are procedural `CanvasLayer`s with `PROC
 
 ## Goals / Non-Goals
 
-**Goals:** one navigation contract, consistent focus presentation and clean transitions, with a visual refresh toward Wave Race 64 arcade color that stays inside the existing design system.
+**Goals:** one navigation contract, consistent focus presentation and clean transitions, with a mid-1990s Wave Race 64 arcade look applied to **all menus and UI** through the shared theme components.
 
 **Non-Goals:** a new design language, new menu screens, gameplay changes, or replacing the theme files.
 
@@ -14,15 +14,16 @@ See `proposal.md` for motivation. Menus are procedural `CanvasLayer`s with `PROC
 
 1. **Navigation contract as a shared helper used by all menus.** Alternative: per-menu fixes; rejected because the inconsistency is structural.
 2. **Back target recorded when a menu opens.** Alternative: hardcoded returns; rejected because options and selection screens have multiple callers.
-3. **Visual refresh via existing `wl_*` theme components with an arcade palette extension**: saturated cyan/orange/sunset accents for highlight, selection and headers, while blueprint grid and line work remain. Alternative: a stricter technical palette; rejected by the user's decision; new theme assets are also rejected to honor scoped edits.
+3. **Mid-90s arcade styling lives in the shared theme**: `WlFrameStyle` gains gradient fills, rounded-chunky corners and hard shadows; `WlButton`/`WlPanel` switch to hot pink + yellow accents; `BlueprintBackdrop` gains the sunset/sun/palm/scanline variant. Every menu inherits it without per-screen copies. No "1996" sticker.
 4. **No new layers**; the existing 20–50 order stays authoritative.
-5. **Document the palette extension in `docs/DESIGN_SYSTEM.md`** so the accent colors stay a shared convention rather than ad hoc values.
+5. **Wave wipe is reused** for transitions, no separate animation system.
+6. **Document the new UI direction in `docs/DESIGN_SYSTEM.md`** so the arcade look is a shared convention rather than ad hoc values; blueprint geometry remains for HUD data readouts.
 
 ## Risks / Trade-offs
 
 - [A shared helper touches many UI files] → Keep the change scoped to navigation plumbing and theme usage, then run the full smoke suite.
 - [Motion polish can mask focus bugs] → Assert focus release and single-active-menu behavior in headless checks.
-- [Arcade accents can drift from the Blueprint design system] → Use the documented palette extension only, with accent colors limited to highlight, selection and headers.
+- [Arcade styling can leak into HUD data readouts] → Apply the new style in the shared menu theme; keep radar/gauge geometry and data colors as they are.
 
 ## Migration Plan
 
@@ -33,4 +34,4 @@ See `proposal.md` for motivation. Menus are procedural `CanvasLayer`s with `PROC
 
 ## Open Questions
 
-- Should menu transitions reuse the wave wipe or get their own animation?
+None that affect these specs.
