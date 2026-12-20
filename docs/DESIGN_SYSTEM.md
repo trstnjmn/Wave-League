@@ -105,6 +105,18 @@ Tooltips und Accessibility.
 - Fokus muss **sichtbar** sein: 2px Cyan-Rahmen + leichte Hintergrund-Aufhellung.
 - Gamepad und Tastatur haben identische Pfade; versteckte Layer geben den
   Fokus über `_release_focus()` ab (bestehende Konvention).
+- Klassische Controller-Bedienung: D-Pad/Stick bewegt den Fokus, A bestätigt,
+  B geht zurück, LB/RB wechselt Tabs. Kein Bedienelement darf Maus oder
+  Tastatur voraussetzen.
+- Kein separater „Match starten"-Button: die Modus-Karten sind die Aktionen und
+  führen direkt in die Wasserfahrzeugauswahl (Mehrspieler mit vorgeschaltetem
+  Setup). Der Fokus liegt beim Öffnen auf der ersten Modus-Karte.
+
+### Wasserfahrzeug-Auswahl
+- Vertikale Liste: Titel, große 3D-Auswahlfläche, darunter die Buttons
+  (z. B. „ZURÜCK"). Kein Untertitel, keine leere Seitenspalte.
+- Die 3D-Fläche ist das primäre Bedienelement; Split-Auswahl behält ihr
+  kompaktes 2×2-Raster pro Spieler.
 
 ### HUD
 - Oben: TV-Scoreboard mit Team-Flügeln (Cyan/Orange), Timer-Platte mittig.

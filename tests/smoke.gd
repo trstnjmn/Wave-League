@@ -23,6 +23,10 @@ func _wait_phase(mgr: Node, target: int, max_frames: int = 400) -> bool:
 
 func _init() -> void:
 	await _test_settings()
+	await _test_radar_settings()
+	await _test_input_profiles()
+	await _test_options_tabs()
+	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
 	await _test_countdown()
 	_test_ui()
@@ -43,6 +47,8 @@ func _init() -> void:
 	await _test_multiplayer_menu()
 	await _test_watercraft_select()
 	await _test_watercraft_split_select()
+	await _test_wave_ship_model()
+	await _test_dolphin_event()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -69,6 +75,367 @@ func _test_settings() -> void:
 	_check(b.language == 1, "settings: language roundtrip")
 	_check(b.get_binding("jump") == 32, "settings: input binding roundtrip")
 	_check(b.get_watercraft_slot(2) == 2, "settings: watercraft slot roundtrip")
+
+
+## Felduebersicht: kein PADS-Text, abschaltbar, Persistenz.
+func _test_radar_settings() -> void:
+	var radar: HudRadar = HudRadar.new()
+	root.add_child(radar)
+	await process_frame
+	_check(radar.get("_pad_label") == null, "hud radar: no pad-count caption state")
+	var text_labels: Array[Node] = radar.find_children("*", "Label", true, false)
+	_check(text_labels.is_empty(), "hud radar: no text labels")
+
+	# Pad-Marker unterscheiden aktive und abklingende Pads weiterhin.
+	var pad_a: BoostPad = BoostPad.new()
+	var pad_b: BoostPad = BoostPad.new()
+	root.add_child(pad_a)
+	root.add_child(pad_b)
+	await process_frame
+	pad_b.set("_cooldown_remaining", 2.0)
+	var radar_pads: Array[Node3D] = radar.get("_pads") as Array[Node3D]
+	radar_pads.append(pad_a)
+	radar_pads.append(pad_b)
+	radar.update_positions()
+	var pad_active: PackedByteArray = radar.get("_pad_active") as PackedByteArray
+	_check(
+		pad_active.size() == 2 and pad_active[0] == 1 and pad_active[1] == 0,
+		"hud radar: active and cooling pads stay distinguishable"
+	)
+
+	var settings: MatchSettings = MatchSettings.new()
+	var hud: MatchHUD = MatchHUD.new()
+	root.add_child(hud)
+	await process_frame
+	hud.call("set_radar_visible", false)
+	var hud_radar: HudRadar = hud.get("_radar") as HudRadar
+	_check(hud_radar != null and not hud_radar.visible, "hud radar: toggle hides only the radar")
+	var gauge: Control = hud.get("_gauge") as Control
+	var scoreboard: Control = hud.get("_scoreboard") as Control
+	var weather_icon: Control = hud.get("_weather_icon") as Control
+	_check(
+		gauge != null and gauge.visible and scoreboard != null and scoreboard.visible
+		and weather_icon != null and weather_icon.visible,
+		"hud radar: other HUD elements stay visible"
+	)
+	var before: int = hud_radar.get_update_count()
+	hud.call("_process", 0.016)
+	_check(
+		hud_radar.get_update_count() == before,
+		"hud radar: no position updates while hidden"
+	)
+	hud.call("set_radar_visible", true)
+	_check(
+		hud_radar.visible and hud_radar.get_update_count() > before,
+		"hud radar: updates resume on re-enable"
+	)
+
+	var panel: OptionsPanel = OptionsPanel.new()
+	root.add_child(panel)
+	await process_frame
+	panel.setup(settings)
+	var check: CheckButton = panel.get("_radar_visible") as CheckButton
+	_check(
+		check != null and check.text == WlI18n.t("options.radar_visible"),
+		"options: radar toggle localized"
+	)
+	if check != null:
+		check.set_pressed(false)
+	_check(not settings.radar_visible, "options: radar toggle updates settings")
+
+	settings.save_to_user()
+	var loaded: MatchSettings = MatchSettings.new()
+	loaded.load_from_user()
+	_check(not loaded.radar_visible, "settings: radar visibility roundtrip")
+	var sparse: ConfigFile = ConfigFile.new()
+	sparse.set_value("audio", "master", 0.8)
+	sparse.save(SettingsStore.CONFIG_PATH)
+	var missing: MatchSettings = MatchSettings.new()
+	missing.load_from_user()
+	_check(missing.radar_visible, "settings: radar visibility defaults to visible")
+	for node: Node in [radar, pad_a, pad_b, hud, panel]:
+		node.queue_free()
+	await process_frame
+
+
+## Getrennte Eingabe-Profile und benennbare Spieler-Slots.
+func _test_input_profiles() -> void:
+	var settings: MatchSettings = MatchSettings.new()
+	_check(
+		settings.keyboard_bindings.is_empty()
+		and settings.controller_bindings.size() == MatchSettings.CONTROLLER_SLOT_COUNT
+		and settings.player_names.size() == MatchSettings.CONTROLLER_SLOT_COUNT,
+		"input profiles: desktop map and four controller profiles"
+	)
+	var key_binding: Dictionary = {
+		"type": MatchSettings.DEVICE_KEY, "code": 32, "sign": 0.0
+	}
+	settings.set_binding_descriptor(MatchSettings.DEVICE_KEY, 0, "jump", key_binding)
+	var key_events: Array[InputEvent] = InputMap.action_get_events(&"jump")
+	var key_applied: bool = false
+	for event: InputEvent in key_events:
+		if event is InputEventKey and (event as InputEventKey).physical_keycode == 32:
+			key_applied = true
+	_check(settings.get_binding("jump") == 32 and key_applied, "input profiles: keyboard applied to InputMap")
+	var pad_binding: Dictionary = {
+		"type": MatchSettings.DEVICE_JOY_BUTTON, "code": 5, "sign": 0.0
+	}
+	settings.set_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 2, "boost", pad_binding)
+	_check(
+		settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 2, "boost") == pad_binding
+		and settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 0, "boost").is_empty(),
+		"input profiles: controller slot stays independent"
+	)
+	var conflict: String = settings.binding_conflict(
+		MatchSettings.DEVICE_KEY, 0, "throttle", key_binding
+	)
+	settings.set_binding_descriptor(MatchSettings.DEVICE_KEY, 0, "throttle", key_binding)
+	_check(
+		conflict == "jump" and settings.get_binding("throttle") == 32,
+		"input profiles: conflict warns but still applies"
+	)
+	settings.set_player_name(1, "Kai")
+	settings.save_to_user()
+	var loaded: MatchSettings = MatchSettings.new()
+	loaded.load_from_user()
+	_check(
+		loaded.get_player_name(1) == "Kai" and loaded.get_binding("jump") == 32,
+		"input profiles: names and bindings survive restart"
+	)
+	settings.set_player_name(1, "   ")
+	_check(settings.get_player_name(1) == "Spieler 2", "input profiles: empty name fallback")
+
+	var panel: InputRemapPanel = InputRemapPanel.new()
+	root.add_child(panel)
+	await process_frame
+	panel.setup(settings)
+	var tabs: TabContainer = panel.get("_tabs") as TabContainer
+	var name_edit: LineEdit = panel.get("_name_edit") as LineEdit
+	var slot_option: OptionButton = panel.get("_slot_option") as OptionButton
+	var buttons: Dictionary = panel.get("_buttons") as Dictionary
+	_check(
+		tabs != null and tabs.get_tab_count() == 2 and name_edit != null
+		and slot_option != null and buttons.size() == 28,
+		"input profiles: remap panel has two device sections"
+	)
+	panel.call("_on_name_submitted", "Lena")
+	_check(slot_option.get_item_text(0) == "P1 · Lena", "input profiles: slot name shown in selector")
+	panel.call("_begin_capture", MatchSettings.DEVICE_KEY, 0, "boost")
+	var key_event: InputEventKey = InputEventKey.new()
+	key_event.physical_keycode = 65
+	key_event.pressed = true
+	panel.call("_input", key_event)
+	_check(settings.get_binding("boost") == 65, "input profiles: keyboard capture updates desktop profile")
+	panel.call("_begin_capture", MatchSettings.DEVICE_MOUSE, 0, "throttle")
+	var mouse_event: InputEventMouseButton = InputEventMouseButton.new()
+	mouse_event.button_index = MOUSE_BUTTON_RIGHT
+	mouse_event.pressed = true
+	panel.call("_input", mouse_event)
+	var mouse_binding: Dictionary = settings.get_binding_descriptor(
+		MatchSettings.DEVICE_MOUSE, 0, "throttle"
+	)
+	_check(
+		int(mouse_binding.get("type", -1)) == MatchSettings.DEVICE_MOUSE
+		and int(mouse_binding.get("code", 0)) == MOUSE_BUTTON_RIGHT,
+		"input profiles: mouse capture stores a mouse binding"
+	)
+	slot_option.select(2)
+	panel.call("_begin_capture", MatchSettings.DEVICE_JOY_BUTTON, 0, "jump")
+	var pad_event: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_event.button_index = JOY_BUTTON_X
+	pad_event.pressed = true
+	panel.call("_input", pad_event)
+	var slot_two: Dictionary = settings.get_binding_descriptor(
+		MatchSettings.DEVICE_JOY_BUTTON, 2, "jump"
+	)
+	_check(
+		int(slot_two.get("type", -1)) == MatchSettings.DEVICE_JOY_BUTTON
+		and int(slot_two.get("code", 0)) == JOY_BUTTON_X
+		and settings.get_binding_descriptor(MatchSettings.DEVICE_JOY_BUTTON, 0, "jump").is_empty(),
+		"input profiles: controller capture respects selected slot"
+	)
+
+	var options: OptionsPanel = OptionsPanel.new()
+	root.add_child(options)
+	await process_frame
+	_check(options.get("_local_players") == null, "options: local player control removed")
+	for node: Node in [panel, options]:
+		node.queue_free()
+	settings.reset_input_profile(MatchSettings.DEVICE_KEY, 0)
+	settings.reset_input_profile(MatchSettings.DEVICE_MOUSE, 0)
+	settings.reset_input_profile(MatchSettings.DEVICE_JOY_BUTTON, 2)
+	await process_frame
+
+
+## Optionen: Tabs, B-Back, Fokus-Hygiene.
+func _test_options_tabs() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	var screen: OptionsScreen = OptionsScreen.new()
+	root.add_child(screen)
+	await process_frame
+	screen.setup(settings)
+	var back_count: Array[int] = [0]
+	screen.back_requested.connect(func() -> void: back_count[0] += 1)
+	screen.call("show_options")
+	await process_frame
+	var panel: OptionsPanel = screen.get("_options") as OptionsPanel
+	var tabs: TabContainer = panel.get("_tabs") as TabContainer
+	var groups: Array = panel.get("_groups") as Array
+	_check(tabs != null and tabs.get_tab_count() == 5, "options tabs: five tabbed groups")
+	_check(groups.size() == 5, "options tabs: one control group per tab")
+	if tabs != null and groups.size() == 5:
+		var keys: Array[String] = [
+			"options.tab.audio", "options.tab.game", "options.tab.graphics",
+			"options.tab.controls", "options.tab.system"
+		]
+		var german_ok: bool = true
+		for index: int in range(keys.size()):
+			if tabs.get_tab_title(index) != WlI18n.t(keys[index]):
+				german_ok = false
+		_check(german_ok, "options tabs: localized German tab labels")
+		# Nur die aktive Gruppe ist sichtbar/interaktiv.
+		tabs.current_tab = 2
+		await process_frame
+		var exclusive: bool = true
+		for index: int in range(groups.size()):
+			var group: Control = groups[index] as Control
+			if group.visible != (index == 2):
+				exclusive = false
+		_check(exclusive, "options tabs: only selected group visible")
+		# Fokus in einer verborgenen Gruppe wird freigegeben.
+		var first: Control = groups[0] as Control
+		var focus_target: Control = first.find_children("*", "CheckButton", true, false)[0] as Control
+		focus_target.grab_focus()
+		tabs.current_tab = 3
+		await process_frame
+		var owner: Control = root.gui_get_focus_owner()
+		_check(
+			owner == null or not first.is_ancestor_of(owner),
+			"options tabs: hidden group keeps no focus"
+		)
+		WlI18n.set_language(WlI18n.Language.EN)
+		screen.call("refresh_localization")
+		_check(tabs.get_tab_title(0) == "AUDIO", "options tabs: live language refresh")
+		WlI18n.set_language(WlI18n.Language.DE)
+		screen.call("refresh_localization")
+		var selected_style: StyleBoxFlat = tabs.get_theme_stylebox("tab_selected") as StyleBoxFlat
+		_check(
+			selected_style != null and selected_style.border_color == WlPalette.CYAN,
+			"options tabs: headers use Blueprint palette instead of engine default"
+		)
+		_check(
+			tabs.get_theme_color("font_selected_color") == WlPalette.CYAN,
+			"options tabs: selected font color from palette"
+		)
+		# LB/RB wechseln Tabs klassisch per Controller, mit Wrap-around.
+		tabs.current_tab = 0
+		var pad_rb: InputEventJoypadButton = InputEventJoypadButton.new()
+		pad_rb.device = 0
+		pad_rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		pad_rb.pressed = true
+		screen.call("_input", pad_rb)
+		_check(tabs.current_tab == 1, "options tabs: RB switches to next tab")
+		var pad_lb: InputEventJoypadButton = InputEventJoypadButton.new()
+		pad_lb.device = 0
+		pad_lb.button_index = JOY_BUTTON_LEFT_SHOULDER
+		pad_lb.pressed = true
+		screen.call("_input", pad_lb)
+		_check(tabs.current_tab == 0, "options tabs: LB switches to previous tab")
+		screen.call("_input", pad_lb)
+		_check(tabs.current_tab == 4, "options tabs: LB wraps around at first tab")
+		var shown: Control = groups[4] as Control
+		var controller_focus: Control = root.gui_get_focus_owner()
+		_check(
+			controller_focus != null and shown.is_ancestor_of(controller_focus),
+			"options tabs: controller focus moves into shown group"
+		)
+		_check(
+			InputMap.has_action("ui_accept") and InputMap.has_action("ui_cancel"),
+			"controller: classic accept and back actions available"
+		)
+	# B schliesst die Optionen ueber den bestehenden back_requested-Pfad.
+	var pad_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_b.device = 0
+	pad_b.button_index = JOY_BUTTON_B
+	pad_b.pressed = true
+	screen.call("_input", pad_b)
+	await process_frame
+	_check(back_count[0] == 1 and not bool(screen.visible), "options tabs: B closes options")
+	screen.queue_free()
+	await process_frame
+
+
+## Hauptmenue: kein Start-Button, Modus-Karten starten direkt.
+func _test_main_menu_start_flow() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	var menu: MainMenu = MainMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.setup(settings)
+	var starts: Array[int] = [0]
+	var multiplayer: Array[int] = [0]
+	menu.start_requested.connect(func() -> void: starts[0] += 1)
+	menu.multiplayer_requested.connect(func() -> void: multiplayer[0] += 1)
+	_check(menu.get("_start_button") == null, "main menu: no separate start button")
+	var selector: ModeSelect = menu.get("_mode_select") as ModeSelect
+	var cards: Array = selector.get("_buttons") as Array
+	(cards[0] as WlButton).pressed.emit()
+	_check(
+		settings.mode == MatchManager.Mode.TRAINING and starts[0] == 1,
+		"main menu: training sets mode and emits one start"
+	)
+	(cards[1] as WlButton).pressed.emit()
+	_check(
+		settings.mode == MatchManager.Mode.ONE_V_ONE and starts[0] == 2,
+		"main menu: 1v1 sets mode and emits one start"
+	)
+	(cards[2] as WlButton).pressed.emit()
+	_check(
+		multiplayer[0] == 1 and starts[0] == 2,
+		"main menu: multiplayer opens setup without starting"
+	)
+	_check(menu.get("_subtitle_label") == null, "main menu: no subtitle")
+	_check(selector.get("_caption_label") == null, "main menu: no mode caption")
+	var caption_icons: Array[Node] = selector.find_children("*", "WlIcon", true, false)
+	_check(caption_icons.is_empty(), "main menu: no caption icon")
+	var list: VBoxContainer = selector.get("_list") as VBoxContainer
+	_check(list != null and list.get_child_count() == 3, "main menu: vertical mode list")
+	var resume: Button = menu.get("_resume_button") as Button
+	var uniform: bool = true
+	for card_variant: Variant in cards:
+		var card_button: WlButton = card_variant as WlButton
+		if not is_equal_approx(card_button.custom_minimum_size.y, resume.custom_minimum_size.y):
+			uniform = false
+	_check(uniform, "main menu: mode buttons same size as menu buttons")
+	menu.call("show_menu", false)
+	await process_frame
+	var y_positions: Array[float] = []
+	for card_variant: Variant in cards:
+		y_positions.append((card_variant as Control).position.y)
+	_check(
+		y_positions[0] < y_positions[1] and y_positions[1] < y_positions[2],
+		"main menu: mode buttons stacked vertically"
+	)
+	var owner: Control = root.gui_get_focus_owner()
+	_check(owner == cards[0], "main menu: first mode card holds focus")
+	var last_card: Control = cards[2] as Control
+	_check(
+		last_card.get_global_rect().end.y <= resume.get_global_rect().position.y,
+		"main menu: mode list does not overlap the menu buttons"
+	)
+	_check(
+		menu.get("_resume_button") != null and menu.get("_options_button") != null
+		and menu.get("_quit_button") != null,
+		"main menu: resume, options and quit remain"
+	)
+	menu.call("hide_menu")
+	await process_frame
+	var ghost: Control = root.gui_get_focus_owner()
+	_check(ghost == null or not menu.is_ancestor_of(ghost), "main menu: no ghost focus")
+	menu.queue_free()
+	await process_frame
 
 
 func _test_match_rules_and_stats() -> void:
@@ -148,11 +515,11 @@ func _test_live_localization() -> void:
 		"ui: highlight follows mode selection"
 	)
 	selector.select(1)
-	var start_button: Button = menu.get("_start_button") as Button
-	var german: String = start_button.text
+	var multiplayer_card: WlButton = cards[2] as WlButton
+	var german: String = multiplayer_card.text
 	WlI18n.set_language(WlI18n.Language.EN)
 	menu.call("refresh_localization")
-	_check(start_button.text == "Start match", "i18n: live refresh (main menu)")
+	_check(multiplayer_card.text == "MULTIPLAYER", "i18n: live refresh (main menu)")
 	var panel: OptionsPanel = OptionsPanel.new()
 	root.add_child(panel)
 	await process_frame
@@ -167,7 +534,7 @@ func _test_live_localization() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	menu.call("refresh_localization")
 	panel.call("refresh_localization")
-	_check(start_button.text == german, "i18n: switch back to german")
+	_check(multiplayer_card.text == german, "i18n: switch back to german")
 	panel.queue_free()
 	menu.queue_free()
 
@@ -255,6 +622,47 @@ func _test_ducks() -> void:
 			"anim: duck wings flap"
 		)
 	_check(bool(first.visible), "ducks: visible on the water")
+	# Autonomes Schwimmen: ohne aeusseren Schubs, mit Richtungswechsel.
+	var swim_directions: Array = ducks.get("_swim_directions") as Array
+	var direction_before: Vector2 = swim_directions[0] as Vector2
+	var swim_start: Vector2 = Vector2(first.global_position.x, first.global_position.z)
+	var max_swim_speed: float = 0.0
+	for frame: int in range(240):
+		ducks.call("tick", 1.0 / 60.0)
+		await physics_frame
+		var velocity: Vector3 = first.linear_velocity
+		max_swim_speed = maxf(max_swim_speed, Vector2(velocity.x, velocity.z).length())
+	var swim_end: Vector2 = Vector2(first.global_position.x, first.global_position.z)
+	_check(swim_start.distance_to(swim_end) > 0.2, "ducks: swim autonomously without a push")
+	_check(
+		max_swim_speed >= 1.2,
+		"ducks: swim speed is visible despite linear damping"
+	)
+	var distinct: Dictionary = {}
+	for direction_variant: Variant in swim_directions:
+		distinct["%s" % direction_variant] = true
+	_check(distinct.size() >= 3, "ducks: swim in different random directions")
+	_check(
+		not direction_before.is_equal_approx(swim_directions[0] as Vector2),
+		"ducks: swim direction changes over time"
+	)
+	_check(
+		swim_end.length() <= float(ducks.get("swim_radius")) + 3.0,
+		"ducks: stay inside arena bounds"
+	)
+	var flap_before: float = float(ducks.get("_flap_time"))
+	await physics_frame
+	_check(
+		is_equal_approx(float(ducks.get("_flap_time")), flap_before),
+		"ducks: animation frozen without simulation tick"
+	)
+	# Schubsen bleibt wirksam, danach schwimmt die Ente weiter.
+	var pushed_from: Vector3 = first.global_position
+	first.apply_central_impulse(Vector3(4.0, 0.0, 0.0))
+	for frame: int in range(30):
+		ducks.call("tick", 1.0 / 60.0)
+		await physics_frame
+	_check(first.global_position.distance_to(pushed_from) > 0.1, "ducks: push displaces and swim resumes")
 	var dummy_ski: JetSki = JetSki.new()
 	ducks.call("_on_duck_hit", dummy_ski, 0)
 	_check(float(ducks.get("_quack_cooldown")) > 0.0, "ducks: authored quack fires on contact")
@@ -860,7 +1268,7 @@ func _test_multiplayer_menu() -> void:
 	await process_frame
 
 
-## Fahrzeugauswahl: drei Modelle, eine Reihe pro menschlichem Slot.
+## Fahrzeugauswahl: direkte 3D-Auswahl, ein Bereich pro menschlichem Slot.
 func _test_watercraft_select() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	var settings: MatchSettings = MatchSettings.new()
@@ -874,13 +1282,14 @@ func _test_watercraft_select() -> void:
 	screen.cancelled.connect(func() -> void: cancelled[0] = true)
 	var slots: Array[int] = [0, 1]
 	screen.show_select(slots)
+	screen.set_process(false)  # Stick-Polling darf die deterministischen Checks nicht stoeren.
 	await process_frame
 	_check(screen.visible and screen.is_open(), "watercraft: selection screen opens")
-	var cards: Array = screen.get("_cards") as Array
-	_check(cards.size() == 6, "watercraft: one three-card row per human slot")
+	var areas: Dictionary = screen.get("_previews") as Dictionary
+	_check(areas.size() == 2, "watercraft: one 3D selection area per human slot")
 	_check(
-		(cards[0] as WlButton).text == WlI18n.t("watercraft.dolphin"),
-		"watercraft: German card labels"
+		screen.get("_cards") == null and screen.get("_confirm_button") == null,
+		"watercraft: no text cards or confirm button"
 	)
 	var preview: WatercraftPreview = screen.get("_preview") as WatercraftPreview
 	_check(preview != null, "watercraft: 3D preview embedded")
@@ -918,10 +1327,11 @@ func _test_watercraft_select() -> void:
 			and viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 			"watercraft: preview renders while selection is open"
 		)
+		# Explizit setzen, damit der Check nicht von einem frueheren Frame abhaengt.
+		screen.call("_on_card_pressed", 0, 1)
 		_check(
-			preview.is_variant_selected(1) and preview.is_variant_selected(2)
-			and not preview.is_variant_selected(0),
-			"watercraft: preview highlights stored slot selections"
+			preview.is_variant_selected(1) and not preview.is_variant_selected(2),
+			"watercraft: preview highlights own stored slot selection"
 		)
 		if water != null and holders.size() == 3:
 			var water_material: ShaderMaterial = water.material_override as ShaderMaterial
@@ -935,7 +1345,23 @@ func _test_watercraft_select() -> void:
 				absf(holder0.position.y) < 0.35 and holder0.position.y != y_before,
 				"watercraft: preview riders bob on the water surface"
 			)
-	screen.call("_on_card_pressed", 0, 0)
+		var labels: Array = preview.get("_labels") as Array
+		_check(
+			labels.size() == 3 and (labels[0] as Label3D).text == WlI18n.t("watercraft.dolphin"),
+			"watercraft: German preview labels"
+		)
+		# Direkte Auswahl: Mausposition loest auf das richtige Modell auf.
+		var picks_ok: bool = true
+		for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
+			var position: Vector2 = preview.get_variant_screen_position(variant)
+			if position.x < 0.0 or int(preview.call("pick_variant_at", position)) != variant:
+				picks_ok = false
+		_check(picks_ok, "watercraft: mouse picking resolves each model index")
+		_check(
+			int(preview.call("pick_variant_at", Vector2(-1000.0, 10.0))) == -1,
+			"watercraft: picking outside the models returns no index"
+		)
+	screen.call("_on_preview_hovered", 0, 0)
 	screen.call("_on_card_pressed", 1, 1)
 	_check(
 		settings.get_watercraft_slot(0) == 0 and settings.get_watercraft_slot(1) == 1,
@@ -943,31 +1369,39 @@ func _test_watercraft_select() -> void:
 	)
 	if preview != null:
 		_check(
-			preview.is_variant_selected(0) and preview.is_variant_selected(1)
-			and not preview.is_variant_selected(2),
+			preview.is_variant_selected(0) and not preview.is_variant_selected(1),
 			"watercraft: preview highlight follows current choice"
 		)
-	var selected_count: int = 0
-	for card: Variant in cards:
-		if (card as WlButton).selected:
-			selected_count += 1
-	_check(selected_count == 2, "watercraft: highlight follows stored choice")
+	var second_preview: WatercraftPreview = screen.get_player_preview(1)
+	if second_preview != null:
+		_check(
+			second_preview.is_variant_selected(1)
+			and not second_preview.is_variant_selected(0),
+			"watercraft: highlight follows stored choice per area"
+		)
 	WlI18n.set_language(WlI18n.Language.EN)
 	screen.call("refresh_localization")
-	_check((cards[0] as WlButton).text == "DOLPHIN", "watercraft: localization refresh")
 	if preview != null:
-		var labels: Array = preview.get("_labels") as Array
+		var labels_en: Array = preview.get("_labels") as Array
 		_check(
-			labels.size() == 3 and (labels[0] as Label3D).text == "DOLPHIN",
-			"watercraft: preview labels localize"
+			labels_en.size() == 3 and (labels_en[0] as Label3D).text == "DOLPHIN",
+			"watercraft: localization refresh"
 		)
 	WlI18n.set_language(WlI18n.Language.DE)
 	screen.call("refresh_localization")
-	screen.call("_on_confirm_pressed")
+	# Ein Klick waehlt und bestaetigt gleichzeitig; bei zwei Spielern wartet das Match.
+	screen.call("_on_preview_clicked", 2, 0)
 	_check(
 		not confirmed[0] and bool(screen.visible) and screen.is_slot_ready(0)
-		and not screen.is_slot_ready(1),
-		"watercraft: first player confirms alone, match keeps waiting"
+		and not screen.is_slot_ready(1) and settings.get_watercraft_slot(0) == 2,
+		"watercraft: click confirms choice, match keeps waiting"
+	)
+	# Ein bereits bestaetigter Spieler darf bis zum Start noch umwaehlen.
+	screen.call("_on_card_pressed", 0, 1)
+	_check(
+		settings.get_watercraft_slot(0) == 1 and screen.is_slot_ready(0)
+		and not confirmed[0],
+		"watercraft: confirmed player can change choice before start"
 	)
 	screen.call("_on_player_confirm_pressed", 1)
 	_check(confirmed[0] and not bool(screen.visible), "watercraft: all players ready emits and closes")
@@ -978,14 +1412,63 @@ func _test_watercraft_select() -> void:
 			and closed_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"watercraft: preview stops rendering when closed"
 		)
+	# B macht die Bereitschaft rueckgaengig, erst danach verlaesst es die Auswahl.
 	screen.show_select(slots)
-	screen.call("_on_back_pressed")
+	screen.call("_on_player_confirm_pressed", 0)
+	screen.call("_on_player_back_pressed", 0)
+	_check(
+		bool(screen.visible) and not screen.is_slot_ready(0) and not cancelled[0],
+		"watercraft: back cancels own readiness first"
+	)
+	screen.call("_on_player_back_pressed", 0)
 	_check(cancelled[0] and not bool(screen.visible), "watercraft: back emits and closes")
+	# Ein Spieler: ein Klick oder A startet das Rennen sofort.
+	var single: Array[int] = [0]
+	screen.show_select(single)
+	_check(screen.get("_subtitle_label") == null, "watercraft: no subtitle")
+	var big_preview: WatercraftPreview = screen.get("_preview") as WatercraftPreview
+	var big_viewport: SubViewport = big_preview.get("_viewport") as SubViewport
+	var configured_size: Vector2i = big_preview.get("_viewport_initial_size") as Vector2i
+	_check(
+		big_viewport != null and configured_size.x >= 900 and configured_size.y >= 430,
+		"watercraft: enlarged preview viewport"
+	)
+	var big_frame: Control = screen.get_player_panel(0)
+	_check(
+		big_frame != null and big_frame.custom_minimum_size.x >= 900,
+		"watercraft: enlarged 3D frame"
+	)
+	var column: VBoxContainer = screen.find_child("SelectionColumn", true, false) as VBoxContainer
+	var areas_node: VBoxContainer = screen.find_child("SelectionAreas", true, false) as VBoxContainer
+	var buttons_node: HBoxContainer = screen.find_child("SelectionButtons", true, false) as HBoxContainer
+	var title_label: Label = screen.get("_title_label") as Label
+	if column != null:
+		var children: Array[Node] = column.get_children()
+		_check(
+			children.find(title_label) >= 0
+			and children.find(title_label) < children.find(areas_node)
+			and children.find(areas_node) < children.find(buttons_node),
+			"watercraft: title, selection and buttons stacked vertically"
+		)
+	confirmed[0] = false
+	screen.call("_on_preview_clicked", 0, 0)
+	_check(
+		confirmed[0] and not bool(screen.visible) and settings.get_watercraft_slot(0) == 0,
+		"watercraft: single-player click starts the match"
+	)
+	screen.show_select(single)
+	confirmed[0] = false
+	var pad_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_a.device = 0
+	pad_a.button_index = JOY_BUTTON_A
+	pad_a.pressed = true
+	screen.call("_input", pad_a)
+	_check(confirmed[0] and not bool(screen.visible), "watercraft: single-player A starts the match")
 	screen.queue_free()
 	await process_frame
 
 
-## Splitscreen-Auswahl: eigener Bereich und Bestaetigung pro Spieler/Device.
+## Splitscreen-Auswahl: eigener 3D-Bereich und Bestaetigung pro Spieler/Device.
 func _test_watercraft_split_select() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	var settings: MatchSettings = MatchSettings.new()
@@ -1004,6 +1487,7 @@ func _test_watercraft_split_select() -> void:
 
 	var all_slots: Array[int] = [0, 1, 2, 3]
 	screen.show_select(all_slots, true)
+	screen.set_process(false)  # Stick-Polling darf die deterministischen Checks nicht stoeren.
 	await process_frame
 	_check(screen.is_split_layout(), "watercraft split: split layout active for 4 players")
 	var panels: Dictionary = screen.get("_panel_frames") as Dictionary
@@ -1015,8 +1499,10 @@ func _test_watercraft_split_select() -> void:
 		panel_grid != null and panel_grid.columns == 2,
 		"watercraft split: 4 areas in a 2x2 grid"
 	)
-	var split_cards: Array = screen.get("_cards") as Array
-	_check(split_cards.size() == 12, "watercraft split: three cards per player")
+	_check(
+		screen.get("_cards") == null and screen.get("_confirm_button") == null,
+		"watercraft split: no text cards or confirm buttons"
+	)
 	for slot: int in all_slots:
 		var panel: Control = screen.get_player_panel(slot)
 		_check(panel != null and panel.is_inside_tree(), "watercraft split: panel %d visible" % (slot + 1))
@@ -1024,12 +1510,19 @@ func _test_watercraft_split_select() -> void:
 		_check(preview != null, "watercraft split: preview %d exists" % (slot + 1))
 		if preview != null:
 			_check(bool(preview.get("_compact")), "watercraft split: preview %d uses compact framing" % (slot + 1))
+			var holders: Array = preview.get("_holders") as Array
+			_check(holders.size() == 3, "watercraft split: preview %d has three models" % (slot + 1))
 			var expected: int = settings.get_watercraft_slot(slot)
 			var only_own: bool = preview.is_variant_selected(expected)
 			for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
 				if variant != expected and preview.is_variant_selected(variant):
 					only_own = false
 			_check(only_own, "watercraft split: preview %d highlights own rider" % (slot + 1))
+			var position: Vector2 = preview.get_variant_screen_position(2)
+			_check(
+				int(preview.call("pick_variant_at", position)) == 2,
+				"watercraft split: preview %d picks own model" % (slot + 1)
+			)
 
 	# Eigene Eingabegeraete: P1 Tastatur, P2-P4 je eigenes Joypad.
 	var key_right: InputEventKey = InputEventKey.new()
@@ -1083,11 +1576,10 @@ func _test_watercraft_split_select() -> void:
 		and confirmed[0] == 0,
 		"watercraft split: P1 confirms, match waits for others"
 	)
-	var cards_before: int = settings.get_watercraft_slot(0)
 	screen.call("_on_card_pressed", 0, 0)
 	_check(
-		settings.get_watercraft_slot(0) == cards_before,
-		"watercraft split: confirmed player cannot change rider"
+		settings.get_watercraft_slot(0) == 0 and screen.is_slot_ready(0),
+		"watercraft split: confirmed player can still change rider"
 	)
 	var pad2_a: InputEventJoypadButton = InputEventJoypadButton.new()
 	pad2_a.device = 1
@@ -1146,6 +1638,114 @@ func _test_watercraft_split_select() -> void:
 	await process_frame
 
 
+## Vorbeifahrendes Schiff: authored Modell, Ausrichtung, Schatten, Gating.
+func _test_wave_ship_model() -> void:
+	var ship: WaveShip = WaveShip.new()
+	root.add_child(ship)
+	await process_frame
+	var visual: Node3D = ship.get("_visual_root") as Node3D
+	_check(visual != null, "wave ship: visual root exists")
+	var model: Node3D = (
+		visual.get_node_or_null("ContainerShipModel") as Node3D
+	) if visual != null else null
+	_check(model != null, "wave ship: authored container ship model attached")
+	if model != null:
+		var meshes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+		_check(not meshes.is_empty(), "wave ship: authored model has mesh geometry")
+		var shadow_free: bool = true
+		for mesh_node: Node in meshes:
+			var mesh: MeshInstance3D = mesh_node as MeshInstance3D
+			if mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				shadow_free = false
+		_check(shadow_free, "wave ship: no shadow casting on model meshes")
+	if visual != null:
+		_check(
+			is_equal_approx(visual.rotation.y, PI),
+			"wave ship: model bow aligned with travel direction"
+		)
+	_check(
+		ship.float_offset >= 0.7,
+		"wave ship: raised waterline keeps stern above water"
+	)
+	_check(
+		WaveShip.PITCH_FACTOR <= 0.15 and WaveShip.MAX_TILT <= 0.07,
+		"wave ship: gentle tilt clamp"
+	)
+	_check(bool(ship.get("_authored_model")), "wave ship: tilt compensated for authored yaw")
+	# Visuals koennen ausgeblendet werden, ohne die Wellenquelle zu stoppen.
+	var waves: Node = root.get_node_or_null("/root/WaveManager")
+	var before: int = int(waves.call("get_active_impulse_count")) if waves != null else 0
+	ship.set_visual_visible(false)
+	if visual != null:
+		_check(not visual.visible, "wave ship: visuals hide independently")
+	ship.start_pass(0.0, Vector3(-70.0, 0.0, -62.0), Vector3(42.0, 0.0, -62.0), Vector2(0.0, 1.0))
+	ship.trigger_cross_wave()
+	var after: int = int(waves.call("get_active_impulse_count")) if waves != null else 0
+	_check(after > before, "wave ship: wave injection continues while hidden")
+	var finished: Array[int] = [0]
+	ship.pass_finished.connect(func() -> void: finished[0] += 1)
+	ship.set_simulation_time(30.0)
+	_check(finished[0] == 1 and not ship.is_active(), "wave ship: pass lifecycle preserved")
+	if visual != null:
+		_check(
+			absf(visual.rotation.x) <= WaveShip.MAX_TILT + 0.001
+			and absf(visual.rotation.z) <= WaveShip.MAX_TILT + 0.001,
+			"wave ship: wave attitude stays within tilt clamp"
+		)
+	ship.queue_free()
+	await process_frame
+
+
+## Delfin-Gegner als zufälliger Event mit 2–3 Ball-Schlägen.
+func _test_dolphin_event() -> void:
+	var ball: GameBall = GameBall.new()
+	root.add_child(ball)
+	var dolphin: DolphinOpponent = DolphinOpponent.new()
+	root.add_child(dolphin)
+	await process_frame
+	dolphin.call("configure", null, null, ball)
+	dolphin.call("trigger")
+	_check(
+		bool(dolphin.visible) and int(dolphin.get("_event_state")) == DolphinOpponent.EventState.SURFACED,
+		"dolphin event: surfaces when triggered"
+	)
+	var target_hits: int = int(dolphin.get("_target_hits"))
+	_check(target_hits >= 2 and target_hits <= 3, "dolphin event: 2 to 3 strikes planned")
+	var hit_count: int = 0
+	for frame: int in range(500):
+		ball.global_position = dolphin.global_position + Vector3(0.0, 0.2, 0.0)
+		dolphin.call("tick", 1.0 / 60.0)
+		dolphin.call("set_simulation_time", float(frame) / 60.0)
+		hit_count = int(dolphin.get("_hit_count"))
+		if int(dolphin.get("_event_state")) == DolphinOpponent.EventState.DIVING:
+			break
+		await process_frame
+	_check(hit_count >= 2, "dolphin event: strikes the ball two or more times")
+	_check(
+		int(dolphin.get("_event_state")) == DolphinOpponent.EventState.DIVING,
+		"dolphin event: dives after its strikes"
+	)
+	for frame: int in range(120):
+		dolphin.call("tick", 1.0 / 60.0)
+		await process_frame
+	_check(
+		not bool(dolphin.visible)
+		and int(dolphin.get("_event_state")) == DolphinOpponent.EventState.IDLE,
+		"dolphin event: disappears and waits for the next interval"
+	)
+	var next_event: float = float(dolphin.get("_next_event_sec"))
+	_check(
+		next_event >= float(dolphin.get("event_interval_min_sec"))
+		and next_event <= float(dolphin.get("event_interval_max_sec")),
+		"dolphin event: next interval is 60-90 seconds"
+	)
+	dolphin.call("deactivate")
+	_check(not bool(dolphin.visible), "dolphin event: toggle off hides it")
+	ball.free()
+	dolphin.queue_free()
+	await process_frame
+
+
 func _test_ui() -> void:
 	for path: String in [
 		"res://src/ui/main_menu.gd",
@@ -1179,6 +1779,14 @@ func _test_files() -> void:
 			"res://assets/audio/voices/wave-race-64-instructor-05-select-your-watercraft-please.mp3"
 		),
 		"build: watercraft select voice asset present"
+	)
+	_check(
+		FileAccess.file_exists("res://assets/models/Environment/Container_Ship.glb"),
+		"build: container ship asset present"
+	)
+	_check(
+		not presets.contains("assets/models/Environment/"),
+		"build: environment models not export-excluded"
 	)
 	for rider: String in ["DolphinRider", "JetSkiRider", "SharkRider"]:
 		_check(

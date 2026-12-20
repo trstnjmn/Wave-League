@@ -41,6 +41,23 @@ extends GimmickBase
 @export var flip_ball_distance: float = 10.0
 @export var flip_lift_impulse: float = 18.0
 
+enum EventState { IDLE, SURFACED, DIVING }
+
+@export_group("Event")
+@export var event_interval_min_sec: float = 60.0
+@export var event_interval_max_sec: float = 90.0
+@export var event_hits_min: int = 2
+@export var event_hits_max: int = 3
+@export var event_duration_sec: float = 9.0
+@export var dive_duration_sec: float = 1.2
+
+var _event_state: int = EventState.IDLE
+var _next_event_sec: float = 60.0
+var _event_timer: float = 0.0
+var _dive_timer: float = 0.0
+var _hit_count: int = 0
+var _target_hits: int = 2
+
 var _velocity: Vector3 = Vector3.ZERO
 var _wake_timer: float = 0.0
 var _hit_area: Area3D = null
@@ -88,6 +105,8 @@ func _build_hitbox() -> void:
 
 func activate() -> void:
 	active = true
+	_event_state = EventState.IDLE
+	_schedule_event()
 	_velocity = Vector3.ZERO
 	_wake_timer = 0.0
 	_hit_timer = 0.0
@@ -118,9 +137,13 @@ func deactivate() -> void:
 
 func trigger() -> void:
 	activate()
+	_start_event()
 
 
 func reset() -> void:
+	_event_state = EventState.IDLE
+	_schedule_event()
+	_hit_count = 0
 	_velocity = Vector3.ZERO
 	_wake_timer = 0.0
 	_hit_timer = 0.0
@@ -138,11 +161,83 @@ func reset() -> void:
 	_set_hitbox_enabled(false)
 
 
+func _schedule_event() -> void:
+	_next_event_sec = _rng.randf_range(
+		event_interval_min_sec, maxf(event_interval_max_sec, event_interval_min_sec)
+	)
+	_event_state = EventState.IDLE
+
+
+func _start_event() -> void:
+	_event_state = EventState.SURFACED
+	_event_timer = event_duration_sec
+	_dive_timer = dive_duration_sec
+	_hit_count = 0
+	_target_hits = clampi(
+		roundi(_rng.randf_range(float(event_hits_min), float(event_hits_max))),
+		event_hits_min, event_hits_max
+	)
+	_velocity = Vector3.ZERO
+	_hit_timer = 0.0
+	_stuck_timer = 0.0
+	_retreat_timer = 0.0
+	_jump_timer = 0.0
+	_jump_cooldown = 0.0
+	var x: float = _rng.randf_range(
+		-WaveArena.HALF_WIDTH + wall_margin, WaveArena.HALF_WIDTH - wall_margin
+	)
+	var z: float = _rng.randf_range(
+		-WaveArena.HALF_LENGTH + wall_margin, WaveArena.HALF_LENGTH - wall_margin
+	)
+	var origin: Vector3 = Vector3(x, 0.0, z)
+	global_position = Vector3(x, water_height(origin) + 0.45, z)
+	visual_root().rotation = Vector3(0.0, deg_to_rad(model_yaw_offset_degrees), 0.0)
+	visible = true
+	_set_hitbox_enabled(true)
+
+
+func _start_dive() -> void:
+	_event_state = EventState.DIVING
+	_dive_timer = dive_duration_sec
+	_set_hitbox_enabled(false)
+	if _jump_timer > 0.0:
+		_end_jump()
+
+
+func _end_event() -> void:
+	_event_state = EventState.IDLE
+	_schedule_event()
+	visible = false
+	_set_hitbox_enabled(false)
+	_velocity = Vector3.ZERO
+
+
+func _advance_event(delta: float) -> void:
+	if _event_state == EventState.IDLE:
+		_next_event_sec -= delta
+		if _next_event_sec <= 0.0:
+			_start_event()
+	elif _event_state == EventState.SURFACED:
+		_event_timer -= delta
+		if _event_timer <= 0.0 or _hit_count >= _target_hits:
+			_start_dive()
+	elif _event_state == EventState.DIVING:
+		_dive_timer -= delta
+		var progress: float = clampf(_dive_timer / maxf(dive_duration_sec, 0.01), 0.0, 1.0)
+		var surface: float = water_height(global_position) + 0.45
+		global_position.y = surface - (1.0 - progress) * 3.0
+		if _dive_timer <= 0.0:
+			_end_event()
+
+
 func tick(delta: float) -> void:
 	if not active:
 		return
 	if _rig != null:
 		_rig.swim(delta, 1.0 + _velocity.length() / 11.0)
+	_advance_event(delta)
+	if _event_state != EventState.SURFACED:
+		return
 	var target: Vector3 = Vector3.ZERO
 	if ball != null and is_instance_valid(ball):
 		target = ball.global_position
@@ -310,15 +405,12 @@ func _apply_hit(target: GameBall) -> void:
 	if _flipping:
 		lift = 1.1
 		impulse = flip_lift_impulse
-	# The ball's water drag is strong enough to cancel an impulse in one physics
-	# tick; lift it clear of the surface for every hit so the impact is felt.
+	# Zufällige Richtung quer über den Platz, kein Tor-Geschenk und keine
+	# Positions-Setzung: nur ein Impuls mit leichtem Aufwärtsanteil.
 	target.freeze = false
-	target.global_position.y = maxf(target.global_position.y, 3.0)
-	var direction: Vector3 = Vector3(
-		target.global_position.x - global_position.x,
-		lift,
-		target.global_position.z - global_position.z
-	).normalized()
+	var angle: float = _rng.randf() * TAU
+	var direction: Vector3 = Vector3(cos(angle), lift, sin(angle)).normalized()
 	target.apply_central_impulse(direction * impulse * target.mass)
+	_hit_count += 1
 	emit_wave(global_position, wake_amplitude * 2.0, wake_radius, wake_lifetime_sec)
 	play_cue(AudioManager.Event.BALL_HIT, -6.0)

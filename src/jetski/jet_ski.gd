@@ -69,6 +69,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ##joypad device index used for all action and stick queries of this hull.
 @export var player_index: int = -1
 @export var input_device: int = -1
+## Gamepad-Belegungen des Spieler-Slots (type/code/sign pro Aktion).
+var input_profile: Dictionary = {}
 @export var thrust_force: float = 7900.0
 @export var reverse_thrust_force: float = 1500.0
 ## Rocket League: 991.7 uu/s^2 = 9.9 m/s^2, at a 180 kg car mass ~1785 N.
@@ -577,6 +579,10 @@ func set_player_input(index: int, device: int) -> void:
 	input_device = device
 
 
+func set_input_profile(profile: Dictionary) -> void:
+	input_profile = profile.duplicate(true)
+
+
 ## Device-scoped joypad axis. Input.get_joy_axis() takes a device index, unlike
 ## the action queries which only see the keyboard / primary gamepad.
 func _assigned_axis(axis: JoyAxis) -> float:
@@ -634,27 +640,71 @@ func _gather_player_controls() -> void:
 
 
 ## Slots 2-4 read their own joypad device directly; no shared InputMap action
-## can leak another player's buttons into this hull.
+## can leak another player's buttons into this hull. Profiles override the
+## hardcoded defaults; without a custom map behaviour is unchanged.
 func _gather_assigned_gamepad_controls() -> void:
-	controls.throttle = maxf(_assigned_axis(JOY_AXIS_TRIGGER_RIGHT), 0.0)
-	controls.brake = maxf(_assigned_axis(JOY_AXIS_TRIGGER_LEFT), 0.0)
-	controls.steer = _assigned_axis(JOY_AXIS_LEFT_X)
-	controls.lean = -_assigned_axis(JOY_AXIS_LEFT_Y)
-	controls.yaw = clampf(
-		float(_joy_button(JOY_BUTTON_DPAD_RIGHT)) - float(_joy_button(JOY_BUTTON_DPAD_LEFT)),
+	controls.throttle = maxf(_assigned_action_axis(&"throttle", JOY_AXIS_TRIGGER_RIGHT, 1.0), 0.0)
+	controls.brake = maxf(_assigned_action_axis(&"brake_reverse", JOY_AXIS_TRIGGER_LEFT, 1.0), 0.0)
+	controls.steer = clampf(
+		_assigned_action_axis(&"steer_right", JOY_AXIS_LEFT_X, 1.0)
+		- _assigned_action_axis(&"steer_left", JOY_AXIS_LEFT_X, -1.0),
 		-1.0, 1.0
 	)
-	controls.boost = _joy_button(JOY_BUTTON_RIGHT_SHOULDER)
-	controls.jump = _joy_button(JOY_BUTTON_A)
-	controls.handbrake = float(_joy_button(JOY_BUTTON_LEFT_SHOULDER))
+	controls.lean = _assigned_action_axis(&"air_pitch_up", JOY_AXIS_LEFT_Y, -1.0)
+	controls.yaw = clampf(
+		_assigned_action_button(&"yaw_right", JOY_BUTTON_DPAD_RIGHT)
+		- _assigned_action_button(&"yaw_left", JOY_BUTTON_DPAD_LEFT),
+		-1.0, 1.0
+	)
+	controls.boost = _assigned_action_button(&"boost", JOY_BUTTON_RIGHT_SHOULDER) > 0.5
+	controls.jump = _assigned_action_button(&"jump", JOY_BUTTON_A) > 0.5
+	controls.handbrake = _assigned_action_button(&"roll_air", JOY_BUTTON_LEFT_SHOULDER)
 	var air_steer: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
 	var roll_buttons: float = (
-		float(_joy_button(JOY_BUTTON_B)) - float(_joy_button(JOY_BUTTON_X))
+		_assigned_action_button(&"air_roll_right", JOY_BUTTON_B)
+		- _assigned_action_button(&"air_roll_left", JOY_BUTTON_X)
 	)
 	controls.air_roll = clampf(
 		roll_buttons + air_steer * controls.handbrake, -1.0, 1.0
 	)
 	controls.air_yaw = air_steer * (1.0 - controls.handbrake)
+
+
+func _action_descriptor(action: StringName) -> Dictionary:
+	var value: Variant = input_profile.get(String(action), null)
+	if value is Dictionary:
+		return value
+	return {}
+
+
+func _assigned_action_axis(action: StringName, axis: JoyAxis, default_sign: float) -> float:
+	var descriptor: Dictionary = _action_descriptor(action)
+	if descriptor.is_empty():
+		return _assigned_axis(axis) * default_sign
+	var type_id: int = int(descriptor.get("type", -1))
+	if type_id == MatchSettings.DEVICE_JOY_AXIS:
+		var sign: float = float(descriptor.get("sign", 0.0))
+		return _assigned_axis(int(descriptor.get("code", 0))) * (
+			signf(sign) if sign != 0.0 else 1.0
+		)
+	if type_id == MatchSettings.DEVICE_JOY_BUTTON:
+		return float(_joy_button(int(descriptor.get("code", 0))))
+	return _assigned_axis(axis) * default_sign
+
+
+func _assigned_action_button(action: StringName, button: JoyButton) -> float:
+	var descriptor: Dictionary = _action_descriptor(action)
+	if descriptor.is_empty():
+		return float(_joy_button(button))
+	var type_id: int = int(descriptor.get("type", -1))
+	if type_id == MatchSettings.DEVICE_JOY_BUTTON:
+		return float(_joy_button(int(descriptor.get("code", 0))))
+	if type_id == MatchSettings.DEVICE_JOY_AXIS:
+		var sign: float = float(descriptor.get("sign", 0.0))
+		return _assigned_axis(int(descriptor.get("code", 0))) * (
+			signf(sign) if sign != 0.0 else 1.0
+		)
+	return float(_joy_button(button))
 
 
 func _update_water_state(delta: float, in_water: bool) -> void:

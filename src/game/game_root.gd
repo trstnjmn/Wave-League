@@ -289,6 +289,14 @@ func _create_settings() -> void:
 	add_child(_settings_save_timer)
 	_settings_save_timer.timeout.connect(_save_settings)
 	WlI18n.set_language(_settings.language)
+	_apply_radar_visibility()
+
+
+## Felduebersicht gemaess den geladenen Optionen schalten.
+func _apply_radar_visibility() -> void:
+	if _settings == null or _hud == null:
+		return
+	_hud.call("set_radar_visible", _settings.radar_visible)
 
 
 ## Makes the options-panel dev switch effective immediately, also from the
@@ -299,6 +307,8 @@ func _apply_gameplay_options() -> void:
 	for ski: JetSki in _all_skis:
 		if is_instance_valid(ski):
 			ski.set("infinite_boost", _settings.infinite_boost)
+			var slot: int = ski.player_index if ski.player_index >= 0 else 0
+			ski.call("set_input_profile", _settings.get_controller_profile(slot))
 	if is_instance_valid(_arena):
 		var pads: Array = _arena.call("get_boost_pads") as Array
 		for pad: Node3D in pads:
@@ -313,6 +323,7 @@ func _on_settings_changed() -> void:
 	if _split_screen != null:
 		_split_screen.call("apply_settings", _settings)
 	_apply_gameplay_options()
+	_apply_radar_visibility()
 	_refresh_localization()
 	if _dev_panel != null:
 		_dev_panel.call("set_overlay_enabled", _settings.dev_overlay_enabled)
@@ -595,6 +606,8 @@ func _show_options() -> void:
 func _hide_options() -> void:
 	if _options_screen != null:
 		_options_screen.call("hide_options")
+	# Beim Zurueck sofort speichern, falls der Debounce-Timer bei Pause noch lief.
+	_save_settings()
 	if _audio != null and _music_before_options >= 0:
 		_audio.call("play_music_track", _music_before_options, 0.8)
 		_music_before_options = -1
@@ -974,7 +987,10 @@ func _update_decor_visibility() -> void:
 		if mode == MatchManager.Mode.LOCAL
 		else clampi(_settings.local_players, 2, 4)
 	)
-	_coast.call("set_decor_visible", not split or players <= 2)
+	var decor_visible: bool = not split or players <= 2
+	_coast.call("set_decor_visible", decor_visible)
+	if _ship_spawner != null:
+		_ship_spawner.call("set_ship_visible", decor_visible)
 
 
 func _apply_split_players() -> void:
@@ -1066,8 +1082,8 @@ func _watercraft_slots_for_selection() -> Array[int]:
 
 
 ## Splitscreen-Modi bekommen pro menschlichem Spieler einen eigenen
-## Auswahlbereich mit separater Bestaetigung. Nicht-Split teilt sich weiterhin
-## ein Panel mit einer Zeile pro Spieler.
+## Auswahlbereich mit separater Bestaetigung. Nicht-Split zeigt ebenfalls pro
+## Spieler eine eigene 3D-Auswahlflaeche, nur ohne geteilte Ansicht.
 func _watercraft_selection_uses_split() -> bool:
 	if _settings == null:
 		return false
@@ -1238,6 +1254,8 @@ func _show_main_menu() -> void:
 	_simulation_running = false
 	if is_instance_valid(_coast):
 		_coast.call("set_decor_visible", true)
+	if _ship_spawner != null:
+		_ship_spawner.call("set_ship_visible", true)
 	_match_manager.call("set_match_running", false)
 	_match_active = false
 

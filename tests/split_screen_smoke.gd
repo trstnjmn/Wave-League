@@ -168,8 +168,15 @@ func _test_roster_and_wiring() -> void:
 		"selection: instructor voice plays on open"
 	)
 	if select_screen != null:
-		var select_cards: Array = select_screen.get("_cards") as Array
-		_check(select_cards.size() == 6, "selection: split shows a row per human slot")
+		_check(
+			select_screen.get("_cards") == null
+			and select_screen.get("_confirm_button") == null,
+			"selection: no text cards or confirm button"
+		)
+		_check(
+			(select_screen.get("_previews") as Dictionary).size() == 2,
+			"selection: one 3D selection area per human slot"
+		)
 		_check(select_screen.is_split_layout(), "selection: split layout active for 2 views")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 2
@@ -280,6 +287,12 @@ func _test_roster_and_wiring() -> void:
 	)
 	game.call("_hide_options")
 	_check(match_tracks.has(int(audio.call("current_music_track"))), "music: match song restored")
+	# Optionen aus der Pause: Zurueck aendert den Pause-Zustand nicht.
+	paused = true
+	game.call("_show_options")
+	game.call("_hide_options")
+	_check(paused, "options: back preserves pause state")
+	paused = false
 	_check(
 		(menu_viewports[0] as SubViewport).render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"menu: restart resumes viewport rendering"
@@ -317,6 +330,13 @@ func _test_roster_and_wiring() -> void:
 	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
 	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")
 	_check(bool(game.get("_camera").get("use_input")), "input: main camera listens outside split")
+	# Felduebersicht laesst sich auch im Splitscreen-Modus live abschalten.
+	var hud: CanvasLayer = game.get("_hud") as CanvasLayer
+	var radar: HudRadar = hud.get("_radar") as HudRadar
+	settings.set_radar_visible(false)
+	_check(radar != null and not radar.visible, "hud radar: hidden in split mode")
+	settings.set_radar_visible(true)
+	_check(radar != null and radar.visible, "hud radar: restored in split mode")
 	manager.call("trigger_end_match", MatchManager.TEAM_A)
 	await process_frame
 	_check(
@@ -371,8 +391,11 @@ func _test_roster_and_wiring() -> void:
 		"selection: opens before multiplayer split match"
 	)
 	if select_screen != null:
-		var multi_cards: Array = select_screen.get("_cards") as Array
-		_check(multi_cards.size() == 6, "selection: two human split rows")
+		_check(
+			select_screen.get("_cards") == null
+			and (select_screen.get("_previews") as Dictionary).size() == 2,
+			"selection: two human 3D areas without text rows"
+		)
 		_check(select_screen.is_split_layout(), "selection: multiplayer split uses split areas")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 2,
@@ -439,14 +462,17 @@ func _test_roster_and_wiring() -> void:
 		"selection: opens before four-player split match"
 	)
 	if select_screen != null:
-		var four_cards: Array = select_screen.get("_cards") as Array
 		_check(select_screen.is_split_layout(), "selection: four-player split layout active")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 4
 			and (select_screen.get("_previews") as Dictionary).size() == 4,
 			"selection: four-player split shows four areas"
 		)
-		_check(four_cards.size() == 12, "selection: four-player split has 12 cards")
+		_check(
+			select_screen.get("_cards") == null
+			and select_screen.get("_confirm_button") == null,
+			"selection: four-player split has no text cards"
+		)
 		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.DOLPHIN)
 		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.JETSKI)
 		select_screen.call("_on_card_pressed", 2, JetSki.Watercraft.SHARK)
@@ -476,6 +502,32 @@ func _test_roster_and_wiring() -> void:
 		and (skis[3] as JetSki).get_watercraft_variant() == JetSki.Watercraft.DOLPHIN,
 		"selection: four-player choices reach all four hulls"
 	)
+
+	# Hauptmenue: Modus-Karten fuehren direkt in die Auswahl, Mehrspieler
+	# behaelt sein Setup vor der Auswahl.
+	game.call("_show_main_menu")
+	await process_frame
+	var main_menu: MainMenu = game.get("_main_menu") as MainMenu
+	var mode_select: ModeSelect = main_menu.get("_mode_select") as ModeSelect
+	var mode_cards: Array = mode_select.get("_buttons") as Array
+	(mode_cards[0] as WlButton).pressed.emit()
+	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible)
+		and settings.mode == MatchManager.Mode.TRAINING,
+		"main menu: training card opens watercraft selection directly"
+	)
+	game.call("_on_watercraft_cancelled")
+	await process_frame
+	(mode_cards[2] as WlButton).pressed.emit()
+	await process_frame
+	var multi_setup: MultiplayerSetup = game.get("_multiplayer_setup") as MultiplayerSetup
+	_check(
+		multi_setup != null and bool(multi_setup.visible)
+		and select_screen != null and not bool(select_screen.visible),
+		"main menu: multiplayer setup precedes selection"
+	)
+	game.call("_on_multiplayer_back")
 
 	game.queue_free()
 	await process_frame
